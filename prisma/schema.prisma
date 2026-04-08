@@ -1,0 +1,538 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== USER MANAGEMENT ====================
+
+enum UserRole {
+  ADMIN
+  SELLER
+  BUYER
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  BANNED
+  VERIFIED
+}
+
+model User {
+  id            String      @id @default(cuid())
+  email         String      @unique
+  password      String
+  name          String
+  phone         String?
+  avatar        String?
+  role          UserRole    @default(BUYER)
+  status        UserStatus  @default(PENDING)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  // Relations
+  seller        Seller?
+  buyer         Buyer?
+  addresses     Address[]
+  reviews       Review[]
+  disputes      Dispute[]   @relation("DisputeBuyer")
+  notifications Notification[]
+  chats         Chat[]      @relation("ChatBuyer")
+  
+  @@map("users")
+}
+
+model Address {
+  id           String   @id @default(cuid())
+  userId       String
+  label        String
+  recipient    String
+  phone        String
+  province     String
+  city         String
+  district     String
+  postalCode   String
+  fullAddress  String
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders       Order[]
+  
+  @@map("addresses")
+}
+
+// ==================== SELLER ====================
+
+model Seller {
+  id               String     @id @default(cuid())
+  userId           String     @unique
+  storeName        String
+  storeSlug        String     @unique
+  storeLogo        String?
+  storeBanner      String?
+  description      String?
+  province         String
+  city             String
+  district         String
+  fullAddress      String
+  postalCode       String
+  phone            String
+  operationalHours String?
+  bankName         String?
+  bankAccount      String?
+  bankHolderName   String?
+  isVerified       Boolean    @default(false)
+  totalSales       Int        @default(0)
+  totalProducts    Int        @default(0)
+  rating           Float      @default(0)
+  totalReviews     Int        @default(0)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products         Product[]
+  orders           Order[]
+  withdrawals      Withdrawal[]
+  disputes         Dispute[]  @relation("DisputeSeller")
+  chats            Chat[]     @relation("ChatSeller")
+  
+  @@map("sellers")
+}
+
+// ==================== BUYER ====================
+
+model Buyer {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  totalOrders Int      @default(0)
+  totalSpent  Float    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cart        Cart?
+  orders      Order[]
+  
+  @@map("buyers")
+}
+
+// ==================== PRODUCT & CATEGORY ====================
+
+enum ProductCategory {
+  TANAMAN_DAUN
+  TANAMAN_BERBUNGA
+  SUKULEN_KAKTUS
+  STARTER_KIT
+}
+
+enum LightLevel {
+  RENDAH
+  SEDANG
+  TINGGI
+  LANGSUNG
+}
+
+enum WaterNeed {
+  RENDAH
+  SEDANG
+  TINGGI
+}
+
+enum PlacementType {
+  INDOOR
+  OUTDOOR
+  BOTH
+}
+
+enum DifficultyLevel {
+  MUDAH
+  SEDANG
+  SULIT
+}
+
+model Product {
+  id              String          @id @default(cuid())
+  sellerId        String
+  name            String
+  slug            String          @unique
+  category        ProductCategory
+  description     String
+  price           Float
+  discountPrice   Float?
+  stock           Int
+  sold            Int             @default(0)
+  images          String
+  thumbnail       String?
+  lightLevel      LightLevel?
+  waterNeed       WaterNeed?
+  placementType   PlacementType?
+  difficultyLevel DifficultyLevel @default(MUDAH)
+  height          String?
+  potSize         String?
+  weight          Float?
+  length          Float?
+  width           Float?
+  heightDim       Float?
+  isActive        Boolean         @default(true)
+  isFeatured      Boolean         @default(false)
+  rating          Float           @default(0)
+  totalReviews    Int             @default(0)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  seller          Seller          @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  cartItems       CartItem[]
+  orderItems      OrderItem[]
+  reviews         Review[]
+  
+  @@map("products")
+}
+
+// ==================== CART ====================
+
+model Cart {
+  id        String     @id @default(cuid())
+  buyerId   String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  
+  buyer     Buyer      @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+  
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  productId String
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
+
+// ==================== ORDER ====================
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  IN_TRANSIT
+  DELIVERED
+  COMPLETED
+  CANCELLED
+  DISPUTE
+}
+
+enum ShippingType {
+  STANDARD
+  INSTANT
+}
+
+enum Expedition {
+  JNE
+  JNT
+  SICEPAT
+  ANTERAJA
+  POS
+  WAHANA
+  TIKI
+  GOSEND
+  GRABEXPRESS
+}
+
+model Order {
+  id              String        @id @default(cuid())
+  orderNumber     String        @unique
+  buyerId         String?
+  sellerId        String
+  addressId       String?
+  shippingType    ShippingType  @default(STANDARD)
+  expedition      Expedition?
+  shippingCost    Float         @default(0)
+  trackingNumber  String?
+  recipientName   String
+  recipientPhone  String
+  shippingAddress String
+  subtotal        Float
+  discountTotal   Float         @default(0)
+  shippingTotal   Float
+  commissionRate  Float         @default(0.05)
+  commissionTotal Float
+  total           Float
+  status          OrderStatus   @default(PENDING)
+  notes           String?
+  paidAt          DateTime?
+  confirmedAt     DateTime?
+  shippedAt       DateTime?
+  deliveredAt     DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  // Payment fields
+  selectedBankName    String?
+  selectedBankAccount String?
+  selectedHolderName  String?
+  paymentProof        String?
+  paymentVerifiedAt   DateTime?
+  paymentVerifiedBy   String?
+  
+  buyer           Buyer?        @relation(fields: [buyerId], references: [id])
+  seller          Seller        @relation(fields: [sellerId], references: [id])
+  address         Address?      @relation(fields: [addressId], references: [id])
+  items           OrderItem[]
+  review          Review?
+  dispute         Dispute?
+  chats           Chat[]
+  
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String
+  productId   String
+  productName String
+  quantity    Int
+  price       Float
+  discount    Float    @default(0)
+  subtotal    Float
+  createdAt   DateTime @default(now())
+  
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product  @relation(fields: [productId], references: [id])
+  
+  @@map("order_items")
+}
+
+// ==================== REVIEW ====================
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  orderId   String   @unique
+  rating    Int
+  comment   String?
+  images    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  order     Order    @relation(fields: [orderId], references: [id])
+  
+  @@map("reviews")
+}
+
+// ==================== WITHDRAWAL ====================
+
+enum WithdrawalStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+
+model Withdrawal {
+  id          String            @id @default(cuid())
+  sellerId    String
+  amount      Float
+  bankName    String
+  bankAccount String
+  holderName  String
+  status      WithdrawalStatus  @default(PENDING)
+  notes       String?
+  processedAt DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  
+  seller      Seller            @relation(fields: [sellerId], references: [id])
+  
+  @@map("withdrawals")
+}
+
+// ==================== DISPUTE ====================
+
+enum DisputeStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model Dispute {
+  id          String        @id @default(cuid())
+  orderId     String        @unique
+  buyerId     String
+  sellerId    String
+  reason      String
+  description String
+  images      String?
+  status      DisputeStatus @default(OPEN)
+  resolution  String?
+  resolvedBy  String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  order       Order         @relation(fields: [orderId], references: [id])
+  buyer       User          @relation("DisputeBuyer", fields: [buyerId], references: [id])
+  seller      Seller        @relation("DisputeSeller", fields: [sellerId], references: [id])
+  
+  @@map("disputes")
+}
+
+// ==================== CONTENT MANAGEMENT ====================
+
+model Banner {
+  id        String   @id @default(cuid())
+  title     String
+  image     String
+  link      String?
+  isActive  Boolean  @default(true)
+  order     Int      @default(0)
+  startDate DateTime?
+  endDate   DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("banners")
+}
+
+enum ArticleCategory {
+  TIPS_PERAWATAN
+  PANDUAN
+}
+
+enum ArticleVerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Article {
+  id                 String                   @id @default(cuid())
+  title              String
+  slug               String                   @unique
+  category           ArticleCategory
+  content            String
+  thumbnail          String?
+  author             String?
+  authorId           String?
+  isPublished        Boolean                  @default(false)
+  verificationStatus ArticleVerificationStatus @default(PENDING)
+  rejectionReason    String?
+  views              Int                      @default(0)
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  
+  @@map("articles")
+}
+
+// ==================== SETTINGS ====================
+
+model CommissionSetting {
+  id          String   @id @default(cuid())
+  name        String
+  rate        Float
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("commission_settings")
+}
+
+model PaymentAccount {
+  id          String   @id @default(cuid())
+  bankName    String
+  bankAccount String
+  holderName  String
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("payment_accounts")
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  message     String
+  type        String
+  referenceId String?
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("notifications")
+}
+
+// ==================== EXPEDITION RATES ====================
+
+model ExpeditionRate {
+  id              String     @id @default(cuid())
+  expedition      Expedition
+  originCity      String
+  destinationCity String
+  weight          Float
+  price           Float
+  estimatedDays   String
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  
+  @@map("expedition_rates")
+}
+
+// ==================== CHAT ====================
+
+model Chat {
+  id        String   @id @default(cuid())
+  buyerId   String
+  sellerId  String
+  orderId   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  buyer     User     @relation("ChatBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  seller    Seller   @relation("ChatSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  messages  ChatMessage[]
+  
+  @@unique([buyerId, sellerId, orderId])
+  @@map("chats")
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  chatId    String
+  senderId  String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  
+  @@map("chat_messages")
+}
