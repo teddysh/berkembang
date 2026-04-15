@@ -112,6 +112,23 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // If registering as seller, create seller profile
+      if (userRole === 'SELLER') {
+        await db.seller.create({
+          data: {
+            userId: user.id,
+            storeName: name,
+            storeSlug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+            province: '',
+            city: '',
+            district: '',
+            fullAddress: '',
+            postalCode: '',
+            phone: phone || '',
+          },
+        });
+      }
+
       const token = Buffer.from(`${user.id}:${Date.now()}`).toString('base64');
 
       const { password: _, ...userWithoutPassword } = user;

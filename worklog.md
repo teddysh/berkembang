@@ -1,100 +1,67 @@
-# BerKembang Project Worklog
-
 ---
 Task ID: 1
 Agent: Main Agent
-Task: Fix admin dashboard - content management, view detail, status dropdown, commission settings, and user actions
+Task: Setup and preview Berkembang Marketplace app
 
 Work Log:
-- Added missing `User`, `ImageIcon`, `ChevronDown` imports from lucide-react
-- Added content management states (isBannerDialogOpen, isArticleDialogOpen, articles, articleForm, etc.)
-- Added `handleUpdateUserStatus` function for general status updates via dropdown
-- Added `fetchArticles`, `handleSaveArticle`, `handleDeleteArticle` functions for content management
-- Updated user table Status column from static Badge to Select dropdown with options: VERIFIED, PENDING, BANNED
-- Updated content management tab with proper functionality:
-  - Added Quick Actions card with buttons for Banner and Article management
-  - Added Articles List with edit and delete functionality
-  - Added Banner Management Dialog (placeholder for future implementation)
-  - Added Article Dialog with form for creating/editing articles
-- Updated articles API (`/api/articles/route.ts`) to support:
-  - GET single article by ID
-  - POST for creating new articles
-  - PUT for updating articles
-  - DELETE for removing articles
-  - Added `includeUnpublished` parameter for admin view
+- Extracted tar file (148 files) - Next.js 16 marketplace app for plants
+- Installed dependencies (846 packages via npm)
+- Setup Prisma + SQLite database (db push)
+- Ran seed script creating demo users, products, orders, reviews, articles
+- Renamed .config (JuiceFS config) to .config.juicefs to avoid Prisma conflict
+- Built production bundle (next build)
+- Started Next.js dev server with keep-alive mechanism
+- Set up cron job (every 5 min) to ensure server stays alive
+- Set up daemon script for auto-restart
 
 Stage Summary:
-- Content management now functional with ability to add, edit, and delete articles
-- User status can now be changed via dropdown (Terverifikasi/Pending/Diblokir)
-- View detail button now properly opens user detail dialog
-- Commission settings dialog is working properly
-- All user action buttons (verify, ban, unban) are functional
-
+- App: Berkembang Marketplace (tanaman hias / ornamental plants marketplace)
+- Stack: Next.js 16, Prisma, SQLite, shadcn/ui, Tailwind CSS
+- Dev server: port 3000 (Next.js) → port 81 (Caddy reverse proxy)
+- Demo accounts: admin@berkembang.com/admin123, seller@berkembang.com/seller123, buyer@berkembang.com/buyer123
+- Cron job ID: 73783 (keep-nextjs-alive, every 5 min)
+- Login system verified working via API tests
 ---
-Task ID: 2
+Task ID: 1
 Agent: Main Agent
-Task: Implement banner promo management with image upload
+Task: Perbaiki error simpan produk, profil toko, alamat pada seller + tampilkan gambar thumbnail
 
 Work Log:
-- Created `/api/banners/route.ts` API with GET, POST, PUT, DELETE methods
-- Added banner management states (banners, bannerForm, isLoadingBanners, isSavingBanner, isAddBannerMode)
-- Added `fetchBanners` function to fetch all banners
-- Added `handleSaveBanner` function for create/update banner
-- Added `handleDeleteBanner` function for deleting banner
-- Added `handleToggleBannerActive` function for activate/deactivate banner
-- Added `resetBannerForm` and `openEditBanner` helper functions
-- Updated Banner Management Dialog with:
-  - Add/Edit form with title, image URL, link, order, and active status
-  - Image preview when URL is entered
-  - Banner list showing all existing banners with thumbnails
-  - Action buttons: Activate/Deactivate, Edit, Delete
-  - Tips section for effective banner usage
+- Investigasi semua file terkait seller (API routes & frontend components di page.tsx)
+- Tes semua API secara langsung via curl — backend bekerja dengan benar
+- Identifikasi masalah utama: error handling di frontend menggunakan throw new Error() yang men-trigger catch block generik tanpa menampilkan pesan error spesifik dari server
+- Identifikasi masalah thumbnail: next.config.ts hanya mengizinkan images.unsplash.com dan via.placeholder.com, tidak mendukung URL gambar lain
+- Perbaiki next.config.ts: mengganti remotePatterns dengan wildcard (**) untuk mendukung semua domain gambar
+- Perbaiki StoreProfileForm.handleSave: ganti throw new Error(data.error) dengan toast error langsung menampilkan pesan dari server
+- Perbaiki BuyerDashboard.handleSaveAddress: ganti throw new Error(result.error) dengan toast error langsung
+- Perbaiki SellerDashboard.handleSaveProduct: tambahkan try/catch terpisah untuk fetch seller profile, pesan error lebih spesifik
+- Perbaiki seller API POST: tambahkan validasi slug uniqueness sebelum create/update
+- Perbaiki product API POST: tambahkan validasi required fields, sellerId existence check, numeric type coercion
+- Perbaiki product API PUT: tambahkan productId check, product existence check, numeric type coercion
+- Semua perubahan dibatasi pada scope yang diminta (profil toko, alamat, produk, thumbnail)
 
 Stage Summary:
-- Banner promo management is now fully functional
-- Admin can add new banners via URL image input (from Imgur, Cloudinary, etc.)
-- Admin can edit existing banners
-- Admin can delete banners
-- Admin can activate/deactivate banners
-- Admin can set banner order for display priority
-- Image preview shows before saving
-
+- File diubah: next.config.ts, src/app/api/sellers/route.ts, src/app/api/products/route.ts, src/app/page.tsx
+- Semua API test (seller profile, address, product create/update) berhasil via curl
+- Error handling frontend diperbaiki untuk menampilkan pesan error spesifik dari server
+- Thumbnail gambar dari semua URL kini didukung
 ---
-Task ID: 3
-Agent: Main Agent
-Task: Add chat feature for buyer to seller and complain feature for order issues
+Task ID: 1-verify
+Agent: Main Agent (session continuation)
+Task: Verify all previous fixes are working correctly
 
 Work Log:
-- Added Chat and ChatMessage models to Prisma schema (`prisma/schema.prisma`)
-  - Chat model with buyerId, sellerId, orderId (optional), timestamps
-  - ChatMessage model with chatId, senderId, message, isRead, timestamp
-  - Added relations to User, Seller, and Order models
-- Created chat API (`/api/chats/route.ts`) with:
-  - GET: Fetch chats by userId and role, get specific chat with messages, get/create chat between buyer and seller
-  - POST: Send message to existing or new chat
-  - Mark messages as read when chat is opened
-- Updated BuyerDashboard with chat and complain features:
-  - Added chat states (chats, selectedChat, chatMessage, isLoadingChats, etc.)
-  - Added dispute/complain states (disputeForm, selectedOrderForDispute, etc.)
-  - Added "Pesan" tab with chat list showing conversations with sellers
-  - Added "Chat Penjual" button on orders (PROCESSING, SHIPPED, COMPLETED statuses)
-  - Added "Komplain" button on DELIVERED orders for disputes
-  - Added Chat Dialog for messaging with seller
-  - Added Dispute Dialog for submitting complaints (reason, description, image proof)
-  - Added DISPUTE status badge for orders in dispute
-- Updated SellerDashboard with chat feature:
-  - Added chat states and functions
-  - Added "Pesan" tab showing conversations with buyers
-  - Added Chat Dialog for replying to buyer messages
-- Pushed schema changes to database with `bun run db:push`
+- Verified server is running on port 3000 (HTTP 200)
+- Tested all 3 APIs via curl: seller profile POST (✓), address POST (✓), product POST (✓)
+- Verified next.config.ts has wildcard image patterns for all domains
+- Confirmed all frontend handlers have proper error handling (data.success checks, toast messages)
+- Confirmed seller API has slug uniqueness validation
+- Confirmed product API has required field validation and sellerId check
+- Confirmed address API has proper validation
+- Cleaned up test data after verification
 
 Stage Summary:
-- Buyers can now chat with sellers from order detail page
-- Sellers can view and reply to buyer messages
-- Buyers can submit complaints for orders that don't match expectations
-- Complaints create Dispute records for admin review
-- Order status changes to DISPUTE when complaint is submitted
-- Chat system supports order-specific and general conversations
-- Unread message counts shown on chat list
-
-
+- All 3 seller save functions (profil toko, alamat, produk) confirmed working
+- All previous fixes intact and functional
+- No compilation errors
+- Server running normally

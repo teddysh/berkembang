@@ -47,6 +47,30 @@ export async function GET(request: NextRequest) {
         _sum: { sold: true },
       });
 
+      // Sales by category (from completed/delivered order items only)
+      const orderItemsByCategory = await db.orderItem.findMany({
+        where: {
+          order: {
+            status: { in: ['COMPLETED', 'DELIVERED'] }
+          }
+        },
+        include: {
+          product: {
+            select: { category: true },
+          },
+        },
+      });
+
+      const salesByCategory = orderItemsByCategory.reduce((acc, item) => {
+        const cat = item.product.category;
+        if (!acc[cat]) {
+          acc[cat] = { quantity: 0, revenue: 0 };
+        }
+        acc[cat].quantity += item.quantity;
+        acc[cat].revenue += item.price * item.quantity;
+        return acc;
+      }, {} as Record<string, { quantity: number; revenue: number }>);
+
       return NextResponse.json({
         success: true,
         data: {
@@ -73,6 +97,7 @@ export async function GET(request: NextRequest) {
           },
           recentOrders,
           productsByCategory,
+          salesByCategory,
         },
       });
     } else if (type === 'seller' && userId) {
@@ -155,6 +180,31 @@ export async function GET(request: NextRequest) {
         images: JSON.parse(p.images as string),
       }));
 
+      // Sales by category for seller (completed/delivered orders only)
+      const sellerOrderItemsByCategory = await db.orderItem.findMany({
+        where: {
+          order: {
+            sellerId: seller.id,
+            status: { in: ['COMPLETED', 'DELIVERED'] }
+          },
+        },
+        include: {
+          product: {
+            select: { category: true },
+          },
+        },
+      });
+
+      const sellerSalesByCategory = sellerOrderItemsByCategory.reduce((acc, item) => {
+        const cat = item.product.category;
+        if (!acc[cat]) {
+          acc[cat] = { quantity: 0, revenue: 0 };
+        }
+        acc[cat].quantity += item.quantity;
+        acc[cat].revenue += item.price * item.quantity;
+        return acc;
+      }, {} as Record<string, { quantity: number; revenue: number }>);
+
       return NextResponse.json({
         success: true,
         data: {
@@ -175,6 +225,7 @@ export async function GET(request: NextRequest) {
             itemsInShipping: shippingItems._sum.quantity || 0,
           },
           recentOrders,
+          salesByCategory: sellerSalesByCategory,
         },
       });
     } else if (type === 'buyer' && userId) {

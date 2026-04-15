@@ -162,13 +162,32 @@ export async function POST(request: NextRequest) {
       where: { userId },
     });
 
+    // Generate slug if not provided
+    const finalSlug = storeSlug || storeName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+
+    // Check slug uniqueness (excluding current seller)
+    if (finalSlug) {
+      const slugExists = await db.seller.findFirst({
+        where: {
+          storeSlug: finalSlug,
+          userId: { not: userId },
+        },
+      });
+      if (slugExists) {
+        return NextResponse.json(
+          { success: false, error: `Slug "${finalSlug}" sudah digunakan toko lain. Gunakan slug yang berbeda.` },
+          { status: 400 }
+        );
+      }
+    }
+
     if (existingSeller) {
       // Update existing seller
       const seller = await db.seller.update({
         where: { userId },
         data: {
           storeName,
-          storeSlug: storeSlug || storeName.toLowerCase().replace(/\s+/g, '-'),
+          storeSlug: finalSlug,
           description,
           province,
           city,
@@ -194,7 +213,7 @@ export async function POST(request: NextRequest) {
       data: {
         userId,
         storeName,
-        storeSlug: storeSlug || storeName.toLowerCase().replace(/\s+/g, '-'),
+        storeSlug: finalSlug,
         description,
         province,
         city,
@@ -215,8 +234,11 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('Create/update seller error:', error);
+    const errorMessage = error instanceof Error && error.message.includes('Unique')
+      ? 'Slug toko sudah digunakan. Gunakan slug yang berbeda.'
+      : 'Failed to create/update seller profile';
     return NextResponse.json(
-      { success: false, error: 'Failed to create/update seller profile' },
+      { success: false, error: errorMessage },
       { status: 500 }
     );
   }

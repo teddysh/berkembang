@@ -10,22 +10,14 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'images.unsplash.com',
+        hostname: '**',
       },
       {
-        protocol: 'https',
-        hostname: 'via.placeholder.com',
-      },
-      {
-        protocol: 'https',
-        hostname: '*.unsplash.com',
+        protocol: 'http',
+        hostname: '**',
       },
     ],
   },
-  allowedDevOrigins: [
-    'preview-chat-ace8373b-5dc5-4735-9852-08632a823cd9.space.z.ai',
-    '.space.z.ai',
-  ],
 };
 
 export default nextConfig;

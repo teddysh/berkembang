@@ -391,6 +391,8 @@ Baru mulai memelihara tanaman? Berikut panduan lengkap untuk memilih tanaman yan
         commissionTotal: 8000,
         total: 175000,
         status: 'COMPLETED',
+        expedition: 'JNE',
+        trackingNumber: 'JNE1234567890123',
         paidAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000), // 14 days ago
         confirmedAt: new Date(Date.now() - 13 * 24 * 60 * 60 * 1000),
         shippedAt: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000),
@@ -540,6 +542,43 @@ Baru mulai memelihara tanaman? Berikut panduan lengkap untuk memilih tanaman yan
         totalProducts: 5,
       },
     });
+
+    // Create SHIPPED order with tracking info for Lacak Pengiriman demo
+    const order4 = await prisma.order.upsert({
+      where: { orderNumber: 'BK-DEMO-004' },
+      update: {},
+      create: {
+        orderNumber: 'BK-DEMO-004',
+        buyerId: buyerProfile.id,
+        sellerId: sellerProfile.id,
+        recipientName: buyer.name,
+        recipientPhone: buyer.phone || '081234567892',
+        shippingAddress: 'Jl. Contoh Alamat No. 123, Cimahi, Bandung Barat, Jawa Barat 40511',
+        subtotal: 85000,
+        shippingTotal: 15000,
+        commissionRate: 0.05,
+        commissionTotal: 4250,
+        total: 100000,
+        status: 'SHIPPED',
+        expedition: 'JNT',
+        trackingNumber: 'JNT9876543210',
+        paidAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+        confirmedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        shippedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
+        items: {
+          create: [
+            {
+              productId: peaceLilyProduct.id,
+              productName: peaceLilyProduct.name,
+              quantity: 1,
+              price: peaceLilyProduct.price,
+              subtotal: peaceLilyProduct.price,
+            },
+          ],
+        },
+      },
+    });
+    console.log('Created shipped order:', order4.orderNumber);
 
     console.log('Updated product ratings and seller stats');
   }

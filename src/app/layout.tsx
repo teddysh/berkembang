@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   keywords: ["tanaman hias", "marketplace", "petani bandung barat", "tanaman daun", "sukulen", "kaktus", "starter kit"],
   authors: [{ name: "BerKembang Team" }],
   icons: {
-    icon: "/upload/logo-berkembang.png",
+    icon: "/logo-berkembang.png",
   },
   openGraph: {
     title: "BerKembang - Marketplace Tanaman Hias",

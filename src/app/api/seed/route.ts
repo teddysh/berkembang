@@ -481,7 +481,11 @@ export async function GET() {
     ];
 
     for (const product of products) {
-      await db.product.create({ data: product });
+      await db.product.upsert({
+        where: { slug: product.slug },
+        update: product,
+        create: product,
+      });
     }
 
     // Create Articles
@@ -620,7 +624,11 @@ Repotting adalah proses memindahkan tanaman ke pot yang lebih besar. Berikut pan
     ];
 
     for (const article of articles) {
-      await db.article.create({ data: article });
+      await db.article.upsert({
+        where: { slug: article.slug },
+        update: article,
+        create: article,
+      });
     }
 
     // Create Banners
@@ -642,18 +650,270 @@ Repotting adalah proses memindahkan tanaman ke pot yang lebih besar. Berikut pan
     ];
 
     for (const banner of banners) {
-      await db.banner.create({ data: banner });
+      await db.banner.upsert({
+        where: { id: banner.title.toLowerCase().replace(/\s+/g, '-') },
+        update: { ...banner, id: banner.title.toLowerCase().replace(/\s+/g, '-') },
+        create: { ...banner, id: banner.title.toLowerCase().replace(/\s+/g, '-') },
+      });
     }
 
-    // Create Commission Settings
-    await db.commissionSetting.create({
-      data: {
-        name: 'Komisi Standar',
-        rate: 0.05,
-        description: 'Komisi 5% dari total penjualan',
-        isActive: true,
-      },
+    // Create Commission Settings - check if exists first
+    const existingCommission = await db.commissionSetting.findFirst();
+    if (!existingCommission) {
+      await db.commissionSetting.create({
+        data: {
+          name: 'Komisi Standar',
+          rate: 0.05,
+          description: 'Komisi 5% dari total penjualan',
+          isActive: true,
+        },
+      });
+    }
+
+    // Create sample orders for sales statistics
+    const buyer = await db.buyer.findUnique({
+      where: { userId: buyerUser.id },
     });
+
+    if (buyer) {
+      // Helper function to get product ID safely
+      const getProductId = async (slug: string): Promise<string | null> => {
+        const product = await db.product.findFirst({ where: { slug } });
+        return product?.id || null;
+      };
+
+      // Order 1: Monstera (TANAMAN_DAUN) - seller1
+      const monsteraId = await getProductId('monstera-deliciosa');
+      if (monsteraId) {
+        await db.order.create({
+          data: {
+            orderNumber: `BK${Date.now().toString(36).toUpperCase()}1`,
+            buyerId: buyer.id,
+            sellerId: seller1.id,
+            recipientName: 'Rina Wijaya',
+            recipientPhone: '081234567894',
+            shippingAddress: 'Jl. Merdeka No. 123, Bandung, Jawa Barat 40123',
+            shippingType: 'STANDARD',
+            expedition: 'JNE',
+            shippingCost: 15000,
+            subtotal: 250000,
+            discountTotal: 25000,
+            shippingTotal: 15000,
+            commissionRate: 0.05,
+            commissionTotal: 12500,
+            total: 265000,
+            status: 'COMPLETED',
+            completedAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+            createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
+            items: {
+              create: [{
+                productId: monsteraId,
+                productName: 'Monstera Deliciosa',
+                quantity: 2,
+                price: 125000,
+                discount: 25000,
+                subtotal: 250000,
+              }],
+            },
+          },
+        });
+      }
+
+      // Order 2: Starter Kit (STARTER_KIT) - seller2
+      const starterKitId = await getProductId('starter-kit-pemula');
+      if (starterKitId) {
+        await db.order.create({
+          data: {
+            orderNumber: `BK${Date.now().toString(36).toUpperCase()}2`,
+            buyerId: buyer.id,
+            sellerId: seller2.id,
+            recipientName: 'Rina Wijaya',
+            recipientPhone: '081234567894',
+            shippingAddress: 'Jl. Merdeka No. 123, Bandung, Jawa Barat 40123',
+            shippingType: 'STANDARD',
+            expedition: 'JNT',
+            shippingCost: 12000,
+            subtotal: 199000,
+            discountTotal: 51000,
+            shippingTotal: 12000,
+            commissionRate: 0.05,
+            commissionTotal: 9950,
+            total: 211000,
+            status: 'COMPLETED',
+            completedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+            createdAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+            items: {
+              create: [{
+                productId: starterKitId,
+                productName: 'Starter Kit Pemula',
+                quantity: 1,
+                price: 199000,
+                discount: 51000,
+                subtotal: 199000,
+              }],
+            },
+          },
+        });
+      }
+
+      // Order 3: Peace Lily + Orchid (TANAMAN_BERBUNGA) - seller3
+      const peaceLilyId = await getProductId('peace-lily');
+      const orchidId = await getProductId('orchid-phalaenopsis-white');
+      if (peaceLilyId && orchidId) {
+        await db.order.create({
+          data: {
+            orderNumber: `BK${Date.now().toString(36).toUpperCase()}3`,
+            buyerId: buyer.id,
+            sellerId: seller3.id,
+            recipientName: 'Rina Wijaya',
+            recipientPhone: '081234567894',
+            shippingAddress: 'Jl. Merdeka No. 123, Bandung, Jawa Barat 40123',
+            shippingType: 'STANDARD',
+            expedition: 'SICEPAT',
+            shippingCost: 10000,
+            subtotal: 345000,
+            discountTotal: 0,
+            shippingTotal: 10000,
+            commissionRate: 0.05,
+            commissionTotal: 17250,
+            total: 355000,
+            status: 'COMPLETED',
+            completedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+            createdAt: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000),
+            items: {
+              create: [
+                {
+                  productId: peaceLilyId,
+                  productName: 'Peace Lily',
+                  quantity: 2,
+                  price: 85000,
+                  discount: 0,
+                  subtotal: 170000,
+                },
+                {
+                  productId: orchidId,
+                  productName: 'Orchid Phalaenopsis White',
+                  quantity: 1,
+                  price: 175000,
+                  discount: 0,
+                  subtotal: 175000,
+                },
+              ],
+            },
+          },
+        });
+      }
+
+      // Order 4: Echeveria (SUKULEN_KAKTUS) - seller1
+      const echeveriaId = await getProductId('echeveria-lola');
+      if (echeveriaId) {
+        await db.order.create({
+          data: {
+            orderNumber: `BK${Date.now().toString(36).toUpperCase()}4`,
+            buyerId: buyer.id,
+            sellerId: seller1.id,
+            recipientName: 'Rina Wijaya',
+            recipientPhone: '081234567894',
+            shippingAddress: 'Jl. Merdeka No. 123, Bandung, Jawa Barat 40123',
+            shippingType: 'STANDARD',
+            expedition: 'JNE',
+            shippingCost: 10000,
+            subtotal: 70000,
+            discountTotal: 20000,
+            shippingTotal: 10000,
+            commissionRate: 0.05,
+            commissionTotal: 3500,
+            total: 80000,
+            status: 'COMPLETED',
+            completedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+            createdAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000),
+            items: {
+              create: [{
+                productId: echeveriaId,
+                productName: 'Echeveria Lola',
+                quantity: 2,
+                price: 35000,
+                discount: 10000,
+                subtotal: 70000,
+              }],
+            },
+          },
+        });
+      }
+
+      // Order 5: Cactus Mix (SUKULEN_KAKTUS) - seller3
+      const cactusId = await getProductId('cactus-mix-set');
+      if (cactusId) {
+        await db.order.create({
+          data: {
+            orderNumber: `BK${Date.now().toString(36).toUpperCase()}6`,
+            buyerId: buyer.id,
+            sellerId: seller3.id,
+            recipientName: 'Rina Wijaya',
+            recipientPhone: '081234567894',
+            shippingAddress: 'Jl. Merdeka No. 123, Bandung, Jawa Barat 40123',
+            shippingType: 'STANDARD',
+            expedition: 'TIKI',
+            shippingCost: 8000,
+            subtotal: 85000,
+            discountTotal: 0,
+            shippingTotal: 8000,
+            commissionRate: 0.05,
+            commissionTotal: 4250,
+            total: 93000,
+            status: 'COMPLETED',
+            completedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
+            createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+            items: {
+              create: [{
+                productId: cactusId,
+                productName: 'Cactus Mix Set',
+                quantity: 1,
+                price: 85000,
+                discount: 0,
+                subtotal: 85000,
+              }],
+            },
+          },
+        });
+      }
+
+      // Order 6: PENDING order (should not count in completed sales)
+      const pinkPrincessId = await getProductId('philodendron-pink-princess');
+      if (pinkPrincessId) {
+        await db.order.create({
+          data: {
+            orderNumber: `BK${Date.now().toString(36).toUpperCase()}5`,
+            buyerId: buyer.id,
+            sellerId: seller1.id,
+            recipientName: 'Rina Wijaya',
+            recipientPhone: '081234567894',
+            shippingAddress: 'Jl. Merdeka No. 123, Bandung, Jawa Barat 40123',
+            shippingType: 'STANDARD',
+            expedition: 'JNE',
+            shippingCost: 15000,
+            subtotal: 1500000,
+            discountTotal: 0,
+            shippingTotal: 15000,
+            commissionRate: 0.05,
+            commissionTotal: 75000,
+            total: 1515000,
+            status: 'PENDING',
+            createdAt: new Date(),
+            items: {
+              create: [{
+                productId: pinkPrincessId,
+                productName: 'Philodendron Pink Princess',
+                quantity: 1,
+                price: 1500000,
+                discount: 0,
+                subtotal: 1500000,
+              }],
+            },
+          },
+        });
+      }
+    }
 
     return NextResponse.json({
       success: true,
@@ -671,7 +931,7 @@ Repotting adalah proses memindahkan tanaman ke pot yang lebih besar. Berikut pan
   } catch (error) {
     console.error('Seed error:', error);
     return NextResponse.json(
-      { success: false, error: 'Failed to seed database' },
+      { success: false, error: 'Failed to seed database', details: error instanceof Error ? error.message : String(error) },
       { status: 500 }
     );
   }

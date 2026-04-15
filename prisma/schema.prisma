@@ -44,7 +44,9 @@ model User {
   reviews       Review[]
   disputes      Dispute[]   @relation("DisputeBuyer")
   notifications Notification[]
-  chats         Chat[]      @relation("ChatBuyer")
+  chatsAsUser   Chat[]      @relation("UserChats")
+  chatsAsSeller Chat[]      @relation("SellerChats")
+  messages      Message[]
   
   @@map("users")
 }
@@ -103,7 +105,6 @@ model Seller {
   orders           Order[]
   withdrawals      Withdrawal[]
   disputes         Dispute[]  @relation("DisputeSeller")
-  chats            Chat[]     @relation("ChatSeller")
   
   @@map("sellers")
 }
@@ -301,7 +302,6 @@ model Order {
   items           OrderItem[]
   review          Review?
   dispute         Dispute?
-  chats           Chat[]
   
   @@map("orders")
 }
@@ -489,6 +489,37 @@ model Notification {
   @@map("notifications")
 }
 
+// ==================== CHAT ====================
+
+model Chat {
+  id        String    @id @default(cuid())
+  userId    String
+  sellerId  String
+  productId String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  
+  user      User      @relation("UserChats", fields: [userId], references: [id], onDelete: Cascade)
+  seller    User      @relation("SellerChats", fields: [sellerId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  
+  @@map("chats")
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  chatId    String
+  senderId  String
+  content   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  
+  @@map("messages")
+}
+
 // ==================== EXPEDITION RATES ====================
 
 model ExpeditionRate {
@@ -503,36 +534,4 @@ model ExpeditionRate {
   updatedAt       DateTime   @updatedAt
   
   @@map("expedition_rates")
-}
-
-// ==================== CHAT ====================
-
-model Chat {
-  id        String   @id @default(cuid())
-  buyerId   String
-  sellerId  String
-  orderId   String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  
-  buyer     User     @relation("ChatBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
-  seller    Seller   @relation("ChatSeller", fields: [sellerId], references: [id], onDelete: Cascade)
-  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  messages  ChatMessage[]
-  
-  @@unique([buyerId, sellerId, orderId])
-  @@map("chats")
-}
-
-model ChatMessage {
-  id        String   @id @default(cuid())
-  chatId    String
-  senderId  String
-  message   String
-  isRead    Boolean  @default(false)
-  createdAt DateTime @default(now())
-  
-  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
-  
-  @@map("chat_messages")
 }

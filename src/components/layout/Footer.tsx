@@ -58,7 +58,7 @@ export default function Footer() {
             <Link href="/" className="flex items-center gap-2 mb-4">
               <div className="relative w-12 h-12 overflow-hidden rounded-full bg-white p-0.5">
                 <Image
-                  src="/upload/logo-berkembang.png"
+                  src="/logo-berkembang.png"
                   alt="BerKembang Logo"
                   width={48}
                   height={48}

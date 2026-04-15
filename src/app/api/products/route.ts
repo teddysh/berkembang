@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
           seller: {
             select: {
               id: true,
+              userId: true,
               storeName: true,
               storeSlug: true,
               city: true,
@@ -185,6 +186,24 @@ export async function POST(request: NextRequest) {
       heightDim,
     } = body;
 
+    if (!sellerId || !name || !category || !price || stock === undefined) {
+      return NextResponse.json(
+        { success: false, error: 'Field wajib (sellerId, name, category, price, stock) harus diisi' },
+        { status: 400 }
+      );
+    }
+
+    // Check if seller exists
+    const seller = await db.seller.findUnique({
+      where: { id: sellerId },
+    });
+    if (!seller) {
+      return NextResponse.json(
+        { success: false, error: 'Profil toko tidak ditemukan' },
+        { status: 404 }
+      );
+    }
+
     // Generate slug from name
     const slug = name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
@@ -201,19 +220,19 @@ export async function POST(request: NextRequest) {
         name,
         slug: finalSlug,
         category,
-        description,
-        price,
-        discountPrice,
-        stock,
+        description: description || '',
+        price: typeof price === 'string' ? parseFloat(price) : price,
+        discountPrice: discountPrice ? (typeof discountPrice === 'string' ? parseFloat(discountPrice) : discountPrice) : null,
+        stock: typeof stock === 'string' ? parseInt(stock) : stock,
         images: JSON.stringify(images || []),
-        thumbnail: images?.[0] || null,
+        thumbnail: (images && images.length > 0) ? images[0] : null,
         lightLevel,
         waterNeed,
         placementType,
         difficultyLevel: difficultyLevel || 'MUDAH',
         height,
         potSize,
-        weight,
+        weight: weight ? (typeof weight === 'string' ? parseFloat(weight) : weight) : null,
         length,
         width,
         heightDim,
@@ -250,9 +269,42 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const { productId, ...updateData } = body;
 
+    if (!productId) {
+      return NextResponse.json(
+        { success: false, error: 'Product ID is required' },
+        { status: 400 }
+      );
+    }
+
+    // Check if product exists
+    const existingProduct = await db.product.findUnique({
+      where: { id: productId },
+    });
+    if (!existingProduct) {
+      return NextResponse.json(
+        { success: false, error: 'Product not found' },
+        { status: 404 }
+      );
+    }
+
     if (updateData.images) {
-      updateData.images = JSON.stringify(updateData.images);
-      updateData.thumbnail = updateData.images[0] || null;
+      const imagesArray = Array.isArray(updateData.images) ? updateData.images : [updateData.images];
+      updateData.thumbnail = imagesArray[0] || null;
+      updateData.images = JSON.stringify(imagesArray);
+    }
+
+    // Handle numeric conversions
+    if (updateData.price !== undefined && typeof updateData.price === 'string') {
+      updateData.price = parseFloat(updateData.price);
+    }
+    if (updateData.discountPrice !== undefined && typeof updateData.discountPrice === 'string') {
+      updateData.discountPrice = updateData.discountPrice ? parseFloat(updateData.discountPrice) : null;
+    }
+    if (updateData.stock !== undefined && typeof updateData.stock === 'string') {
+      updateData.stock = parseInt(updateData.stock);
+    }
+    if (updateData.weight !== undefined && typeof updateData.weight === 'string') {
+      updateData.weight = updateData.weight ? parseFloat(updateData.weight) : null;
     }
 
     const product = await db.product.update({

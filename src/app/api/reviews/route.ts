@@ -101,6 +101,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Validate user exists
+    const existingUser = await db.user.findUnique({
+      where: { id: userId },
+    });
+    if (!existingUser) {
+      return NextResponse.json(
+        { success: false, error: 'SESSION_EXPIRED' },
+        { status: 401 }
+      );
+    }
+
+    // Validate product exists
+    const existingProduct = await db.product.findUnique({
+      where: { id: productId },
+    });
+    if (!existingProduct) {
+      return NextResponse.json(
+        { success: false, error: 'Product not found' },
+        { status: 404 }
+      );
+    }
+
     // Check if order exists and is completed
     const order = await db.order.findUnique({
       where: { id: orderId },

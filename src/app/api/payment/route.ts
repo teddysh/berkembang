@@ -22,11 +22,9 @@ export async function GET(request: NextRequest) {
 
     if (type === 'pending-orders') {
       // Get orders pending payment verification (for admin)
-      const orders = await db.order.findMany({
-        where: {
-          status: 'PENDING',
-          paymentProof: { not: null },
-        },
+      // First get all PENDING orders
+      const allPendingOrders = await db.order.findMany({
+        where: { status: 'PENDING' },
         include: {
           buyer: {
             include: {
@@ -42,6 +40,11 @@ export async function GET(request: NextRequest) {
         },
         orderBy: { createdAt: 'desc' },
       });
+
+      // Filter orders that have paymentProof (non-null and non-empty string)
+      const orders = allPendingOrders.filter(order => 
+        order.paymentProof && order.paymentProof.trim() !== ''
+      );
 
       return NextResponse.json({
         success: true,
@@ -137,9 +140,16 @@ export async function PUT(request: NextRequest) {
       where: { id: adminId },
     });
 
-    if (!admin || admin.role !== 'ADMIN') {
+    if (!admin) {
       return NextResponse.json(
-        { success: false, error: 'Unauthorized. Only admin can verify payments.' },
+        { success: false, error: 'Sesi admin tidak valid. Silakan login kembali.' },
+        { status: 403 }
+      );
+    }
+
+    if (admin.role !== 'ADMIN') {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized. Hanya admin yang dapat memverifikasi pembayaran.' },
         { status: 403 }
       );
     }

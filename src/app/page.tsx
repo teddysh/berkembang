@@ -61,6 +61,7 @@ import {
   User,
   Image as ImageIcon,
   ChevronDown,
+  Copy,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -180,7 +181,7 @@ export default function HomePage() {
   const [buyerOrders, setBuyerOrders] = useState<Order[]>([]);
 
   const { addItem, items: cartItems, totalItems, totalPrice, updateQuantity, removeItem, clearCart } = useCartStore();
-  const { user, isAuthenticated } = useAuthStore();
+  const { user, isAuthenticated, logout } = useAuthStore();
   const { toast } = useToast();
 
   // Format price
@@ -283,12 +284,53 @@ export default function HomePage() {
     }
   };
 
+  // Validate user session on mount - check if user still exists in database
+  useEffect(() => {
+    if (isAuthenticated && user?.id) {
+      fetch(`/api/users/${user.id}/buyer`)
+        .then(res => res.json())
+        .then(data => {
+          // If buyer profile not found, check if user itself exists
+          if (!data.success) {
+            // API error means user likely doesn't exist
+            logout();
+            toast({ title: 'Sesi expired', description: 'Silakan login kembali', variant: 'destructive' });
+          } else if (data.data) {
+            // Buyer profile found with user data - user exists
+            const userExists = data.data.user;
+            if (!userExists) {
+              // Buyer profile exists but no user reference - stale data
+              logout();
+              toast({ title: 'Sesi expired', description: 'Silakan login kembali', variant: 'destructive' });
+            }
+          }
+          // If data.data is null, buyer profile doesn't exist but user might (e.g., seller role)
+          // Don't logout in this case
+        })
+        .catch(() => {});
+    }
+  }, []);
+
   // Handle view change for dashboard
   useEffect(() => {
     if (currentView.includes('dashboard') && isAuthenticated) {
       fetchDashboardData();
     }
   }, [currentView, isAuthenticated, user]);
+
+  // Fetch product detail when viewing product page
+  useEffect(() => {
+    if (currentView === 'produk' && viewParams.id) {
+      fetchProductDetail(viewParams.id);
+    }
+  }, [currentView, viewParams.id]);
+
+  // Fetch article detail when viewing article page
+  useEffect(() => {
+    if (currentView === 'artikel' && viewParams.id) {
+      fetchArticleDetail(viewParams.id);
+    }
+  }, [currentView, viewParams.id]);
 
   // Initial fetch
   useEffect(() => {
@@ -354,6 +396,20 @@ export default function HomePage() {
     navigateTo('produk', { id: product.id });
   };
 
+  // Fetch article detail
+  const fetchArticleDetail = async (articleId: string) => {
+    setIsLoading(true);
+    try {
+      const res = await fetch(`/api/articles?id=${articleId}`);
+      const data = await res.json();
+      if (data.success) setSelectedArticle(data.data);
+    } catch (error) {
+      console.error('Error fetching article:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   // Handle article click
   const handleArticleClick = (article: Article) => {
     setSelectedArticle(article);
@@ -406,6 +462,7 @@ export default function HomePage() {
             onNavigate={navigateTo}
             onOpenAuth={() => { setIsAuthOpen(true); setAuthTab('register'); }}
             formatPrice={formatPrice}
+            onArticleClick={handleArticleClick}
           />
         )}
 
@@ -436,6 +493,7 @@ export default function HomePage() {
         {currentView === 'artikel' && (
           <ArticleDetailView
             article={selectedArticle}
+            isLoading={isLoading}
             onNavigate={navigateTo}
           />
         )}
@@ -538,9 +596,10 @@ interface HomeViewProps {
   onNavigate: (view: ViewType, params?: Record<string, string>) => void;
   onOpenAuth: () => void;
   formatPrice: (price: number) => string;
+  onArticleClick: (article: Article) => void;
 }
 
-function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductClick, onAddToCart, addingToCart, onNavigate, onOpenAuth, formatPrice }: HomeViewProps) {
+function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductClick, onAddToCart, addingToCart, onNavigate, onOpenAuth, formatPrice, onArticleClick }: HomeViewProps) {
   const categories: ProductCategory[] = ['TANAMAN_DAUN', 'TANAMAN_BERBUNGA', 'SUKULEN_KAKTUS', 'STARTER_KIT'];
   const [heroSearchQuery, setHeroSearchQuery] = useState('');
 
@@ -596,7 +655,7 @@ function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductC
               </p>
 
               {/* CTA Buttons */}
-              <div className="flex flex-wrap gap-3 md:gap-4" suppressHydrationWarning>
+              <div className="flex flex-wrap gap-3 md:gap-4">
                 <Button 
                   size="lg" 
                   className="bg-green-600 hover:bg-green-700 text-white px-6 md:px-8 py-6 text-base md:text-lg shadow-lg shadow-green-600/30 hover:shadow-xl hover:shadow-green-600/40 transition-all duration-300"
@@ -617,7 +676,7 @@ function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductC
               </div>
 
               {/* Search Bar */}
-              <form onSubmit={handleHeroSearch} className="relative max-w-md" suppressHydrationWarning>
+              <form onSubmit={handleHeroSearch} className="relative max-w-md">
                 <div className="flex items-center bg-white dark:bg-green-900 rounded-full shadow-lg shadow-gray-200/50 dark:shadow-green-900/50 border border-gray-100 dark:border-green-700 overflow-hidden">
                   <div className="pl-5 pr-2">
                     <Search className="h-5 w-5 text-gray-400 dark:text-gray-500" />
@@ -628,7 +687,6 @@ function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductC
                     value={heroSearchQuery}
                     onChange={(e) => setHeroSearchQuery(e.target.value)}
                     className="flex-1 py-4 pr-2 bg-transparent border-none outline-none text-gray-700 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500"
-                    suppressHydrationWarning
                   />
                   <Button 
                     type="submit"
@@ -843,7 +901,7 @@ function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductC
               <p className="text-green-100 mb-6">
                 Mulai perjalanan berkebun Anda dengan paket lengkap untuk pemula. Berlaku hingga akhir bulan ini!
               </p>
-              <Button size="lg" className="bg-white text-green-700 hover:bg-green-50" onClick={() => onNavigate('kategori', { category: 'STARTER_KIT' })} suppressHydrationWarning>
+              <Button size="lg" className="bg-white text-green-700 hover:bg-green-50" onClick={() => onNavigate('kategori', { category: 'STARTER_KIT' })}>
                 Beli Sekarang
               </Button>
             </div>
@@ -868,10 +926,10 @@ function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductC
           {articles.length > 0 ? (
             <div className="grid md:grid-cols-3 gap-6">
               {articles.map((article) => (
-                <Card key={article.id} className="overflow-hidden h-full hover:shadow-lg transition-shadow cursor-pointer">
+                <Card key={article.id} className="overflow-hidden h-full hover:shadow-lg transition-shadow cursor-pointer" onClick={() => onArticleClick(article)}>
                   <div className="aspect-video relative bg-green-50">
                     {article.thumbnail ? (
-                      <Image src={article.thumbnail} alt={article.title} fill className="object-cover" />
+                      <Image src={article.thumbnail} alt={article.title} fill className="object-cover" unoptimized />
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-green-100 to-emerald-200">
                         <BookOpen className="h-12 w-12 text-green-400" />
@@ -909,7 +967,7 @@ function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductC
             <p className="text-gray-600 dark:text-gray-300 mb-8">
               Bergabung sebagai penjual dan jangkau ribuan pecinta tanaman di seluruh Indonesia. Gratis dan mudah untuk memulai!
             </p>
-            <div className="flex flex-wrap justify-center gap-4" suppressHydrationWarning>
+            <div className="flex flex-wrap justify-center gap-4">
               <Button size="lg" className="bg-green-600 hover:bg-green-700 text-white" onClick={onOpenAuth}>
                 Daftar Sebagai Penjual
               </Button>
@@ -1170,21 +1228,21 @@ function EducationView({ articles, onNavigate, onArticleClick }: EducationViewPr
         <TabsContent value="all">
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {articles.map((article) => (
-              <ArticleCard key={article.id} article={article} onArticleClick={onArticleClick} />
+              <ArticleCard key={article.id} article={article} onClick={() => onArticleClick(article)} />
             ))}
           </div>
         </TabsContent>
         <TabsContent value="TIPS_PERAWATAN">
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {articles.filter(a => a.category === 'TIPS_PERAWATAN').map((article) => (
-              <ArticleCard key={article.id} article={article} onArticleClick={onArticleClick} />
+              <ArticleCard key={article.id} article={article} onClick={() => onArticleClick(article)} />
             ))}
           </div>
         </TabsContent>
         <TabsContent value="PANDUAN">
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {articles.filter(a => a.category === 'PANDUAN').map((article) => (
-              <ArticleCard key={article.id} article={article} onArticleClick={onArticleClick} />
+              <ArticleCard key={article.id} article={article} onClick={() => onArticleClick(article)} />
             ))}
           </div>
         </TabsContent>
@@ -1193,15 +1251,12 @@ function EducationView({ articles, onNavigate, onArticleClick }: EducationViewPr
   );
 }
 
-function ArticleCard({ article, onArticleClick }: { article: Article; onArticleClick: (article: Article) => void }) {
+function ArticleCard({ article, onClick }: { article: Article; onClick: () => void }) {
   return (
-    <Card
-      className="overflow-hidden h-full hover:shadow-lg transition-shadow cursor-pointer"
-      onClick={() => onArticleClick(article)}
-    >
+    <Card className="overflow-hidden h-full hover:shadow-lg transition-shadow cursor-pointer" onClick={onClick}>
       <div className="aspect-video relative bg-green-50">
         {article.thumbnail ? (
-          <Image src={article.thumbnail} alt={article.title} fill className="object-cover" />
+          <Image src={article.thumbnail} alt={article.title} fill className="object-cover" unoptimized />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-green-100 to-emerald-200">
             <BookOpen className="h-12 w-12 text-green-400" />
@@ -1222,16 +1277,31 @@ function ArticleCard({ article, onArticleClick }: { article: Article; onArticleC
 // ==================== ARTICLE DETAIL VIEW ====================
 interface ArticleDetailViewProps {
   article: Article | null;
+  isLoading: boolean;
   onNavigate: (view: ViewType, params?: Record<string, string>) => void;
 }
 
-function ArticleDetailView({ article, onNavigate }: ArticleDetailViewProps) {
+function ArticleDetailView({ article, isLoading, onNavigate }: ArticleDetailViewProps) {
+  if (isLoading) {
+    return (
+      <div className="container mx-auto px-4 py-8">
+        <Skeleton className="h-8 w-32 mb-6" />
+        <Skeleton className="h-12 w-3/4 mb-4" />
+        <Skeleton className="h-96 w-full rounded-lg" />
+      </div>
+    );
+  }
+
   if (!article) {
     return (
-      <div className="container mx-auto px-4 py-8 text-center">
-        <BookOpen className="h-16 w-16 mx-auto text-green-300 mb-4" />
-        <h2 className="text-xl font-semibold mb-4">Artikel tidak ditemukan</h2>
-        <Button onClick={() => onNavigate('edukasi', {})} className="bg-green-600 hover:bg-green-700">Kembali ke Edukasi</Button>
+      <div className="container mx-auto px-4 py-8">
+        <div className="text-center py-12">
+          <BookOpen className="h-16 w-16 mx-auto text-green-300 mb-4" />
+          <h3 className="text-lg font-semibold text-gray-700 mb-2">Artikel tidak ditemukan</h3>
+          <Button onClick={() => onNavigate('edukasi', {})} className="mt-4 bg-green-600 hover:bg-green-700">
+            Kembali ke Edukasi
+          </Button>
+        </div>
       </div>
     );
   }
@@ -1250,55 +1320,54 @@ function ArticleDetailView({ article, onNavigate }: ArticleDetailViewProps) {
       <article className="max-w-4xl mx-auto">
         {/* Header */}
         <header className="mb-8">
-          <Badge variant="outline" className="mb-4 border-green-500 text-green-700">
-            {article.category === 'TIPS_PERAWATAN' ? 'Tips Perawatan' : 'Panduan'}
-          </Badge>
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">{article.title}</h1>
-          <div className="flex items-center gap-4 text-sm text-gray-500">
-            <div className="flex items-center gap-2">
-              <User className="h-4 w-4" />
-              <span>{article.author || 'Tim BerKembang'}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4" />
-              <span>{new Date(article.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Eye className="h-4 w-4" />
-              <span>{article.views.toLocaleString()} views</span>
-            </div>
+          <div className="flex items-center gap-2 mb-4">
+            <Badge variant="outline" className="border-green-500 text-green-700">
+              {article.category === 'TIPS_PERAWATAN' ? 'Tips Perawatan' : 'Panduan'}
+            </Badge>
+            <span className="text-sm text-gray-500">{article.views.toLocaleString()} views</span>
           </div>
+          
+          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">
+            {article.title}
+          </h1>
+          
+          {article.author && (
+            <div className="flex items-center gap-3 text-gray-600 dark:text-gray-400">
+              <div className="w-10 h-10 bg-green-100 dark:bg-green-800 rounded-full flex items-center justify-center">
+                <User className="h-5 w-5 text-green-600 dark:text-green-400" />
+              </div>
+              <div>
+                <p className="font-medium text-gray-900 dark:text-white">{article.author}</p>
+                <p className="text-sm">{new Date(article.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+              </div>
+            </div>
+          )}
         </header>
 
         {/* Thumbnail */}
         {article.thumbnail && (
-          <div className="aspect-video relative rounded-xl overflow-hidden mb-8 bg-green-50">
-            <Image src={article.thumbnail} alt={article.title} fill className="object-cover" />
+          <div className="relative w-full aspect-video rounded-xl overflow-hidden mb-8 shadow-lg">
+            <Image src={article.thumbnail} alt={article.title} fill className="object-cover" unoptimized />
           </div>
         )}
 
         {/* Content */}
-        <div className="prose prose-lg max-w-none dark:prose-invert">
-          <div className="text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap">
+        <div className="prose prose-lg prose-green dark:prose-invert max-w-none">
+          <div className="whitespace-pre-wrap text-gray-700 dark:text-gray-300 leading-relaxed text-base md:text-lg">
             {article.content}
           </div>
         </div>
 
-        {/* Share & Actions */}
+        {/* Back Button */}
         <div className="mt-12 pt-8 border-t border-gray-200 dark:border-gray-700">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-gray-500">Artikel ini membantu?</span>
-              <Button variant="outline" size="sm" className="border-green-600 text-green-700">
-                <Heart className="h-4 w-4 mr-1" />
-                Simpan
-              </Button>
-            </div>
-            <Button onClick={() => onNavigate('edukasi', {})} variant="outline">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Kembali ke Edukasi
-            </Button>
-          </div>
+          <Button 
+            variant="outline" 
+            className="border-green-600 text-green-700 dark:text-green-400"
+            onClick={() => onNavigate('edukasi', {})}
+          >
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Kembali ke Daftar Artikel
+          </Button>
         </div>
       </article>
     </div>
@@ -1313,7 +1382,7 @@ interface ProductDetailViewProps {
   addingToCart: string | null;
   onNavigate: (view: ViewType, params?: Record<string, string>) => void;
   formatPrice: (price: number) => string;
-  user?: { id: string; name: string; email: string; role: string } | null;
+  user: User | null;
   isAuthenticated: boolean;
   onOpenAuth: () => void;
 }
@@ -1339,11 +1408,17 @@ function ProductDetailView({ product, isLoading, onAddToCart, addingToCart, onNa
   
   // Chat states
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState<Array<{ id: string; senderId: string; message: string; createdAt: string; isRead: boolean }>>([]);
   const [chatId, setChatId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Array<{ id: string; content: string; createdAt: string; sender: { id: string; name: string; avatar: string | null } }>>([]);
   const [newMessage, setNewMessage] = useState('');
-  const [isSendingMessage, setIsSendingMessage] = useState(false);
+  const [isSending, setIsSending] = useState(false);
   const [isLoadingChat, setIsLoadingChat] = useState(false);
+  const messagesEndRef = useState<HTMLDivElement | null>(null)[0];
+  const messagesEndCallbackRef = useCallback((node: HTMLDivElement | null) => {
+    if (node) {
+      node.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, []);
 
   // Fetch reviews when product changes
   useEffect(() => {
@@ -1368,21 +1443,35 @@ function ProductDetailView({ product, isLoading, onAddToCart, addingToCart, onNa
     fetchReviews();
   }, [product?.id]);
 
-  // Open chat with seller
-  const openChat = async () => {
-    if (!isAuthenticated || !user || !product?.seller) {
+  // Chat functions
+  const handleOpenChat = async () => {
+    if (!isAuthenticated) {
       onOpenAuth();
       return;
     }
-
+    
+    if (!product?.seller?.userId) return;
+    
     setIsLoadingChat(true);
+    setIsChatOpen(true);
+    
     try {
-      const res = await fetch(`/api/chats?userId=${user.id}&sellerId=${product.seller.id}&role=BUYER`);
+      // Create or get existing chat
+      const res = await fetch('/api/chats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create',
+          userId: user?.id,
+          sellerId: product.seller.userId,
+          productId: product.id
+        })
+      });
+      
       const data = await res.json();
       if (data.success) {
         setChatId(data.data.id);
-        setChatMessages(data.data.messages || []);
-        setIsChatOpen(true);
+        setMessages(data.data.messages || []);
       }
     } catch (error) {
       console.error('Error opening chat:', error);
@@ -1391,34 +1480,37 @@ function ProductDetailView({ product, isLoading, onAddToCart, addingToCart, onNa
     }
   };
 
-  // Send message
-  const sendMessage = async () => {
-    if (!user || !newMessage.trim() || !product?.seller) return;
-
-    setIsSendingMessage(true);
+  const handleSendMessage = async () => {
+    if (!newMessage.trim() || !chatId || !user) return;
+    
+    setIsSending(true);
     try {
       const res = await fetch('/api/chats', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'send',
           chatId,
-          senderId: user.id,
-          message: newMessage,
-          buyerId: user.id,
-          sellerId: product.seller.id,
-        }),
+          userId: user.id,
+          content: newMessage.trim()
+        })
       });
+      
       const data = await res.json();
       if (data.success) {
-        setChatMessages((prev) => [...prev, data.data]);
+        setMessages(prev => [...prev, data.data]);
         setNewMessage('');
-        if (!chatId) setChatId(data.data.chatId);
       }
     } catch (error) {
       console.error('Error sending message:', error);
     } finally {
-      setIsSendingMessage(false);
+      setIsSending(false);
     }
+  };
+
+  const formatChatTime = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   };
 
   if (isLoading) {
@@ -1546,35 +1638,20 @@ function ProductDetailView({ product, isLoading, onAddToCart, addingToCart, onNa
 
           {/* Seller Info */}
           {product.seller && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-3 p-4 bg-gray-50 dark:bg-green-900 rounded-xl">
-                <div className="w-12 h-12 bg-green-200 dark:bg-green-700 rounded-full flex items-center justify-center">
-                  <Store className="h-6 w-6 text-green-600 dark:text-green-400" />
-                </div>
-                <div className="flex-1">
-                  <div className="font-medium text-gray-900 dark:text-white">{product.seller.storeName}</div>
-                  <div className="text-sm text-gray-500">{product.seller.city}, {product.seller.district}</div>
-                </div>
-                {product.seller.isVerified && (
-                  <Badge className="bg-green-100 text-green-700">
-                    <CheckCircle className="h-3 w-3 mr-1" />
-                    Terverifikasi
-                  </Badge>
-                )}
+            <div className="flex items-center gap-3 p-4 bg-gray-50 dark:bg-green-900 rounded-xl">
+              <div className="w-12 h-12 bg-green-200 dark:bg-green-700 rounded-full flex items-center justify-center">
+                <Store className="h-6 w-6 text-green-600 dark:text-green-400" />
               </div>
-              <Button 
-                variant="outline" 
-                className="w-full border-green-600 text-green-700 hover:bg-green-50"
-                onClick={openChat}
-                disabled={isLoadingChat}
-              >
-                {isLoadingChat ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                ) : (
-                  <MessageSquare className="h-4 w-4 mr-2" />
-                )}
-                Chat dengan Toko
-              </Button>
+              <div>
+                <div className="font-medium text-gray-900 dark:text-white">{product.seller.storeName}</div>
+                <div className="text-sm text-gray-500">{product.seller.city}, {product.seller.district}</div>
+              </div>
+              {product.seller.isVerified && (
+                <Badge className="ml-auto bg-green-100 text-green-700">
+                  <CheckCircle className="h-3 w-3 mr-1" />
+                  Terverifikasi
+                </Badge>
+              )}
             </div>
           )}
 
@@ -1597,12 +1674,94 @@ function ProductDetailView({ product, isLoading, onAddToCart, addingToCart, onNa
               {addingToCart === product.id ? <Check className="h-5 w-5 mr-2" /> : <ShoppingBag className="h-5 w-5 mr-2" />}
               {product.stock === 0 ? 'Stok Habis' : 'Tambah ke Keranjang'}
             </Button>
+            <Button variant="outline" className="border-green-600 text-green-700" onClick={handleOpenChat}>
+              <MessageSquare className="h-5 w-5 mr-2" />
+              Chat Toko
+            </Button>
             <Button variant="outline" className="border-green-600 text-green-700">
               <Heart className="h-5 w-5" />
             </Button>
           </div>
         </div>
       </div>
+
+      {/* Chat Dialog */}
+      <Dialog open={isChatOpen} onOpenChange={setIsChatOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-green-600" />
+              Chat dengan {product?.seller?.storeName || 'Toko'}
+            </DialogTitle>
+            <DialogDescription>
+              Tanyakan tentang produk ini
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="flex flex-col h-80">
+            {/* Messages Area */}
+            <ScrollArea className="flex-1 p-4 border rounded-lg mb-4">
+              {isLoadingChat ? (
+                <div className="flex items-center justify-center h-full">
+                  <Loader2 className="h-6 w-6 animate-spin text-green-600" />
+                </div>
+              ) : messages.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-gray-500">
+                  <MessageSquare className="h-12 w-12 mb-2 text-gray-300" />
+                  <p>Mulai percakapan dengan toko</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {messages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`flex ${msg.sender.id === user?.id ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[80%] p-3 rounded-lg ${
+                          msg.sender.id === user?.id
+                            ? 'bg-green-600 text-white rounded-br-none'
+                            : 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-bl-none'
+                        }`}
+                      >
+                        <p className="text-sm">{msg.content}</p>
+                        <span className={`text-xs ${msg.sender.id === user?.id ? 'text-green-100' : 'text-gray-500'}`}>
+                          {formatChatTime(msg.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                  <div ref={messagesEndCallbackRef} />
+                </div>
+              )}
+            </ScrollArea>
+            
+            {/* Input Area */}
+            <div className="flex gap-2">
+              <Input
+                placeholder="Ketik pesan..."
+                value={newMessage}
+                onChange={(e) => setNewMessage(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
+                disabled={isSending}
+                className="flex-1"
+              />
+              <Button
+                onClick={handleSendMessage}
+                disabled={!newMessage.trim() || isSending}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Reviews Section */}
       <div className="mt-12">
@@ -1713,89 +1872,6 @@ function ProductDetailView({ product, isLoading, onAddToCart, addingToCart, onNa
           </CardContent>
         </Card>
       </div>
-
-      {/* Chat Dialog */}
-      <Dialog open={isChatOpen} onOpenChange={setIsChatOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <MessageSquare className="h-5 w-5 text-green-600" />
-              Chat dengan {product?.seller?.storeName}
-            </DialogTitle>
-            <DialogDescription>
-              Tanyakan tentang produk ini langsung ke penjual
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="flex flex-col h-80">
-            {/* Messages */}
-            <ScrollArea className="flex-1 pr-4">
-              {chatMessages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-gray-500">
-                  <MessageSquare className="h-12 w-12 text-gray-300 mb-2" />
-                  <p className="text-sm">Belum ada pesan. Mulai percakapan!</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {chatMessages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`flex ${msg.senderId === user?.id ? 'justify-end' : 'justify-start'}`}
-                    >
-                      <div
-                        className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${
-                          msg.senderId === user?.id
-                            ? 'bg-green-600 text-white'
-                            : 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100'
-                        }`}
-                      >
-                        {msg.message}
-                        <div
-                          className={`text-xs mt-1 ${
-                            msg.senderId === user?.id ? 'text-green-200' : 'text-gray-500'
-                          }`}
-                        >
-                          {new Date(msg.createdAt).toLocaleTimeString('id-ID', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </ScrollArea>
-
-            {/* Input */}
-            <div className="flex gap-2 mt-4 pt-4 border-t">
-              <Input
-                value={newMessage}
-                onChange={(e) => setNewMessage(e.target.value)}
-                placeholder="Ketik pesan..."
-                className="flex-1"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    sendMessage();
-                  }
-                }}
-              />
-              <Button
-                onClick={sendMessage}
-                disabled={!newMessage.trim() || isSendingMessage}
-                className="bg-green-600 hover:bg-green-700"
-              >
-                {isSendingMessage ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
@@ -2108,7 +2184,15 @@ function CheckoutView({ cartItems, totalPrice, onClearCart, onNavigate, formatPr
         setShowPaymentSection(true);
         onClearCart();
       } else {
-        setError('Gagal membuat pesanan. Silakan coba lagi.');
+        // Check for specific errors
+        const failedResult = results.find(r => !r.success);
+        const errorMsg = failedResult?.error || '';
+        if (errorMsg.includes('not found')) {
+          setError('Produk di keranjang sudah tidak tersedia. Keranjang akan dikosongkan, silakan tambahkan produk ulang.');
+          onClearCart();
+        } else {
+          setError('Gagal membuat pesanan. Silakan coba lagi.');
+        }
       }
     } catch (err) {
       console.error('Checkout error:', err);
@@ -2607,6 +2691,7 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
     content: '',
     thumbnail: '',
   });
+  const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
   const [isSavingArticle, setIsSavingArticle] = useState(false);
 
   // Banner management states
@@ -2631,19 +2716,17 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [adminUserId, setAdminUserId] = useState<string | null>(null);
-  const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
-  const [isRejectDialogOpen, setIsRejectDialogOpen] = useState(false);
-  const [paymentToReject, setPaymentToReject] = useState<PendingPayment | null>(null);
 
   const { toast } = useToast();
 
-  // Get admin user ID from auth store
+  // Get admin user ID from auth store - use reactive subscription
+  const authUser = useAuthStore((state) => state.user);
+
   useEffect(() => {
-    const auth = useAuthStore.getState();
-    if (auth.user && auth.user.role === 'ADMIN') {
-      setAdminUserId(auth.user.id);
+    if (authUser && authUser.role === 'ADMIN') {
+      setAdminUserId(authUser.id);
     }
-  }, []);
+  }, [authUser]);
 
   const analyticsData = data as {
     users?: { total: number; sellers: number; buyers: number; active: number; pending: number; banned: number };
@@ -2801,19 +2884,30 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
     
     setIsSavingArticle(true);
     try {
-      const res = await fetch('/api/articles', {
-        method: 'POST',
+      const isEditing = !!editingArticleId;
+      const url = '/api/articles';
+      const method = isEditing ? 'PUT' : 'POST';
+      const body = isEditing 
+        ? { 
+            id: editingArticleId, 
+            title: articleForm.title, 
+            category: articleForm.category, 
+            content: articleForm.content, 
+            thumbnail: articleForm.thumbnail || null 
+          }
+        : { ...articleForm, isPublished: true };
+
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...articleForm,
-          isPublished: true,
-        }),
+        body: JSON.stringify(body),
       });
       const result = await res.json();
       if (result.success) {
-        toast({ title: 'Berhasil', description: 'Artikel berhasil disimpan' });
+        toast({ title: 'Berhasil', description: isEditing ? 'Artikel berhasil diperbarui' : 'Artikel berhasil disimpan' });
         setIsArticleDialogOpen(false);
         setArticleForm({ title: '', category: 'TIPS_PERAWATAN', content: '', thumbnail: '' });
+        setEditingArticleId(null);
         fetchArticles();
       } else {
         throw new Error(result.error);
@@ -2970,7 +3064,46 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
         throw new Error(result.error);
       }
     } catch (error) {
-      toast({ title: 'Error', description: 'Gagal memverifikasi pembayaran', variant: 'destructive' });
+      const errorMessage = error instanceof Error ? error.message : 'Gagal memverifikasi pembayaran';
+      toast({ title: 'Error', description: errorMessage, variant: 'destructive' });
+    } finally {
+      setIsVerifyingPayment(false);
+    }
+  };
+
+  // Handle quick verify payment (without dialog)
+  const handleQuickVerifyPayment = async (payment: PendingPayment, verified: boolean) => {
+    if (!adminUserId) return;
+
+    setIsVerifyingPayment(true);
+    try {
+      const res = await fetch('/api/payment', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: payment.id,
+          verified,
+          adminId: adminUserId,
+          rejectionReason: verified ? undefined : 'Ditolak oleh admin',
+        }),
+      });
+
+      const result = await res.json();
+      if (result.success) {
+        toast({
+          title: 'Berhasil',
+          description: verified
+            ? 'Pembayaran diverifikasi. Pesanan diteruskan ke penjual.'
+            : 'Bukti pembayaran ditolak.'
+        });
+        fetchPendingPayments();
+        onRefresh();
+      } else {
+        throw new Error(result.error);
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Gagal memverifikasi pembayaran';
+      toast({ title: 'Error', description: errorMessage, variant: 'destructive' });
     } finally {
       setIsVerifyingPayment(false);
     }
@@ -3266,6 +3399,53 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
               </div>
             </CardContent>
           </Card>
+
+          {/* Sales by Category */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Penjualan per Kategori</CardTitle>
+              <CardDescription>Statistik penjualan berdasarkan kategori produk</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {(() => {
+                const salesByCategory = (data as Record<string, unknown>).salesByCategory as Record<string, { quantity: number; revenue: number }> | undefined;
+                const categories: ProductCategory[] = ['TANAMAN_DAUN', 'TANAMAN_BERBUNGA', 'SUKULEN_KAKTUS', 'STARTER_KIT'];
+                const totalRevenue = salesByCategory ? Object.values(salesByCategory).reduce((sum, cat) => sum + cat.revenue, 0) : 0;
+
+                return (
+                  <div className="space-y-4">
+                    {categories.map((cat) => {
+                      const catData = salesByCategory?.[cat] || { quantity: 0, revenue: 0 };
+                      const percentage = totalRevenue > 0 ? (catData.revenue / totalRevenue) * 100 : 0;
+                      const Icon = CATEGORY_ICONS[cat];
+                      const info = CATEGORY_INFO[cat];
+
+                      return (
+                        <div key={cat} className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 bg-green-100 dark:bg-green-800 rounded-lg flex items-center justify-center">
+                                <Icon className="h-4 w-4 text-green-600 dark:text-green-400" />
+                              </div>
+                              <div>
+                                <p className="font-medium text-gray-900 dark:text-white">{info.label}</p>
+                                <p className="text-xs text-gray-500">{catData.quantity} terjual</p>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-semibold text-green-600 dark:text-green-400">{formatPrice(catData.revenue)}</p>
+                              <p className="text-xs text-gray-500">{percentage.toFixed(1)}%</p>
+                            </div>
+                          </div>
+                          <Progress value={percentage} className="h-2" />
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="users">
@@ -3450,32 +3630,15 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
                     {pendingPayments.map((payment) => (
                       <div key={payment.id} className="p-4 border border-yellow-200 dark:border-yellow-800 rounded-lg bg-yellow-50 dark:bg-yellow-900/20">
                         <div className="flex gap-4">
-                          {/* Payment Proof Thumbnail with Hover Effect */}
-                          <div
-                            className="w-24 h-24 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 relative cursor-pointer group"
-                            onClick={() => {
-                              setSelectedPayment(payment);
-                              setIsImagePreviewOpen(true);
-                            }}
-                          >
-                            <img
-                              src={payment.paymentProof}
-                              alt="Bukti Pembayaran"
+                          <div className="w-24 h-24 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
+                            <img 
+                              src={payment.paymentProof} 
+                              alt="Bukti Pembayaran" 
                               className="w-full h-full object-cover"
                               onError={(e) => {
-                                (e.target as HTMLImageElement).style.display = 'none';
-                                const parent = (e.target as HTMLImageElement).parentElement;
-                                if (parent && !parent.querySelector('.error-placeholder')) {
-                                  const placeholder = document.createElement('div');
-                                  placeholder.className = 'error-placeholder absolute inset-0 flex items-center justify-center bg-gray-200 text-gray-400 text-xs';
-                                  placeholder.textContent = 'No Image';
-                                  parent.appendChild(placeholder);
-                                }
+                                (e.target as HTMLImageElement).src = '/placeholder-image.png';
                               }}
                             />
-                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                              <Eye className="h-6 w-6 text-white" />
-                            </div>
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
@@ -3489,36 +3652,33 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
                               <p><span className="text-gray-500">Tanggal:</span> {new Date(payment.createdAt).toLocaleString('id-ID')}</p>
                             </div>
                           </div>
-                          {/* Action Buttons - Vertical Layout */}
-                          <div className="flex flex-col gap-2 justify-center">
+                          <div className="flex flex-col gap-2 self-center">
                             <Button
                               variant="outline"
+                              size="sm"
                               className="border-blue-500 text-blue-600 hover:bg-blue-50"
                               onClick={() => {
                                 setSelectedPayment(payment);
-                                setIsImagePreviewOpen(true);
+                                setIsPaymentDialogOpen(true);
                               }}
                             >
                               <Eye className="h-4 w-4 mr-1" />
-                              Lihat Bukti
+                              Lihat Bukti Bayar
                             </Button>
                             <Button
-                              variant="outline"
-                              className="border-red-500 text-red-600 hover:bg-red-50"
-                              onClick={() => {
-                                setPaymentToReject(payment);
-                                setIsRejectDialogOpen(true);
-                              }}
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => handleQuickVerifyPayment(payment, false)}
+                              disabled={isVerifyingPayment}
                             >
                               <XCircle className="h-4 w-4 mr-1" />
                               Tolak
                             </Button>
                             <Button
+                              size="sm"
                               className="bg-green-600 hover:bg-green-700"
-                              onClick={() => {
-                                setSelectedPayment(payment);
-                                setIsPaymentDialogOpen(true);
-                              }}
+                              onClick={() => handleQuickVerifyPayment(payment, true)}
+                              disabled={isVerifyingPayment}
                             >
                               <CheckCircle className="h-4 w-4 mr-1" />
                               Verifikasi
@@ -3577,7 +3737,7 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
                         <div className="flex gap-4">
                           <div className="w-20 h-14 bg-green-100 dark:bg-green-900 rounded flex items-center justify-center overflow-hidden flex-shrink-0 relative">
                             {article.thumbnail ? (
-                              <Image src={article.thumbnail} alt={article.title} fill className="object-cover" />
+                              <Image src={article.thumbnail} alt={article.title} fill className="object-cover" unoptimized />
                             ) : (
                               <BookOpen className="h-6 w-6 text-green-600" />
                             )}
@@ -3684,7 +3844,7 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
                       <div key={article.id} className="flex items-center gap-4 p-4 border rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800">
                         <div className="w-20 h-14 bg-green-100 dark:bg-green-900 rounded flex items-center justify-center overflow-hidden flex-shrink-0 relative">
                           {article.thumbnail ? (
-                            <Image src={article.thumbnail} alt={article.title} fill className="object-cover" />
+                            <Image src={article.thumbnail} alt={article.title} fill className="object-cover" unoptimized />
                           ) : (
                             <BookOpen className="h-6 w-6 text-green-600" />
                           )}
@@ -3712,6 +3872,7 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
                             size="sm" 
                             variant="outline"
                             onClick={() => {
+                              setEditingArticleId(article.id);
                               setArticleForm({
                                 title: article.title,
                                 category: article.category,
@@ -4101,12 +4262,13 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
         setIsArticleDialogOpen(open);
         if (!open) {
           setArticleForm({ title: '', category: 'TIPS_PERAWATAN', content: '', thumbnail: '' });
+          setEditingArticleId(null);
         }
       }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Tambah Artikel Edukasi</DialogTitle>
-            <DialogDescription>Buat artikel tips perawatan atau panduan untuk pengguna</DialogDescription>
+            <DialogTitle>{editingArticleId ? 'Edit Artikel Edukasi' : 'Tambah Artikel Edukasi'}</DialogTitle>
+            <DialogDescription>{editingArticleId ? 'Perbarui informasi artikel' : 'Buat artikel tips perawatan atau panduan untuk pengguna'}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div>
@@ -4139,6 +4301,11 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
                 value={articleForm.thumbnail}
                 onChange={(e) => setArticleForm({ ...articleForm, thumbnail: e.target.value })}
               />
+              {articleForm.thumbnail && (
+                <div className="mt-2 relative w-full h-32 rounded-lg overflow-hidden border">
+                  <Image src={articleForm.thumbnail} alt="Preview" fill className="object-cover" unoptimized />
+                </div>
+              )}
             </div>
             <div>
               <Label>Konten Artikel</Label>
@@ -4155,6 +4322,7 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
             <Button variant="outline" onClick={() => {
               setIsArticleDialogOpen(false);
               setArticleForm({ title: '', category: 'TIPS_PERAWATAN', content: '', thumbnail: '' });
+              setEditingArticleId(null);
             }}>Batal</Button>
             <Button 
               className="bg-green-600 hover:bg-green-700"
@@ -4162,7 +4330,7 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
               disabled={isSavingArticle}
             >
               {isSavingArticle && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Simpan Artikel
+              {editingArticleId ? 'Perbarui Artikel' : 'Simpan Artikel'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -4281,161 +4449,13 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
               {isVerifyingPayment && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
               Tolak
             </Button>
-            <Button
+            <Button 
               className="bg-green-600 hover:bg-green-700"
               onClick={() => handleVerifyPayment(true)}
               disabled={isVerifyingPayment}
             >
               {isVerifyingPayment && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
               Verifikasi & Teruskan ke Penjual
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Image Preview Dialog */}
-      <Dialog open={isImagePreviewOpen} onOpenChange={setIsImagePreviewOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh]">
-          <DialogHeader>
-            <DialogTitle>Bukti Pembayaran</DialogTitle>
-            <DialogDescription>
-              Klik gambar untuk membuka di tab baru
-            </DialogDescription>
-          </DialogHeader>
-          {selectedPayment && (
-            <div className="relative w-full flex items-center justify-center bg-gray-100 dark:bg-gray-800 rounded-lg overflow-hidden" style={{ maxHeight: 'calc(90vh - 150px)' }}>
-              <img
-                src={selectedPayment.paymentProof}
-                alt="Bukti Pembayaran"
-                className="max-w-full max-h-full object-contain cursor-pointer"
-                onClick={() => window.open(selectedPayment.paymentProof, '_blank')}
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                  const container = (e.target as HTMLImageElement).parentElement;
-                  if (container && !container.querySelector('.error-placeholder')) {
-                    const placeholder = document.createElement('div');
-                    placeholder.className = 'error-placeholder flex flex-col items-center justify-center py-20 text-gray-400';
-                    placeholder.innerHTML = '<svg class="h-16 w-16 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg><span>Gambar tidak dapat dimuat</span>';
-                    container.appendChild(placeholder);
-                  }
-                }}
-              />
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsImagePreviewOpen(false)}>
-              Tutup
-            </Button>
-            {selectedPayment && (
-              <Button
-                className="bg-blue-600 hover:bg-blue-700"
-                onClick={() => window.open(selectedPayment.paymentProof, '_blank')}
-              >
-                Buka di Tab Baru
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Rejection Dialog */}
-      <Dialog open={isRejectDialogOpen} onOpenChange={setIsRejectDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Tolak Bukti Pembayaran</DialogTitle>
-            <DialogDescription>
-              Berikan alasan penolakan untuk pembeli
-            </DialogDescription>
-          </DialogHeader>
-          {paymentToReject && (
-            <div className="space-y-4">
-              {/* Summary */}
-              <Card className="bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <AlertTriangle className="h-8 w-8 text-red-500" />
-                    <div>
-                      <p className="font-semibold text-gray-900 dark:text-white">#{paymentToReject.orderNumber}</p>
-                      <p className="text-sm text-gray-600 dark:text-gray-300">
-                        Total: <span className="font-bold text-green-600">{formatPrice(paymentToReject.total)}</span>
-                      </p>
-                      <p className="text-sm text-gray-600 dark:text-gray-300">
-                        Pembeli: {paymentToReject.buyer?.user?.name || '-'}
-                      </p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Rejection Reason Input */}
-              <div>
-                <Label htmlFor="rejection-reason">Alasan Penolakan <span className="text-red-500">*</span></Label>
-                <Textarea
-                  id="rejection-reason"
-                  placeholder="Contoh: Bukti pembayaran tidak jelas, nominal tidak sesuai, dll."
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  rows={3}
-                  className="mt-1"
-                />
-              </div>
-            </div>
-          )}
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setIsRejectDialogOpen(false);
-                setPaymentToReject(null);
-                setRejectionReason('');
-              }}
-            >
-              Batal
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={async () => {
-                if (!rejectionReason.trim()) {
-                  toast({ title: 'Error', description: 'Alasan penolakan harus diisi', variant: 'destructive' });
-                  return;
-                }
-                if (!paymentToReject || !adminUserId) return;
-
-                setIsVerifyingPayment(true);
-                try {
-                  const res = await fetch('/api/payment', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      orderId: paymentToReject.id,
-                      verified: false,
-                      adminId: adminUserId,
-                      rejectionReason: rejectionReason,
-                    }),
-                  });
-
-                  const result = await res.json();
-                  if (result.success) {
-                    toast({ title: 'Berhasil', description: 'Bukti pembayaran ditolak. Pembeli akan diinformasikan.' });
-                    setIsRejectDialogOpen(false);
-                    setPaymentToReject(null);
-                    setRejectionReason('');
-                    fetchPendingPayments();
-                    onRefresh();
-                  } else {
-                    throw new Error(result.error);
-                  }
-                } catch (error) {
-                  toast({ title: 'Error', description: 'Gagal menolak pembayaran', variant: 'destructive' });
-                } finally {
-                  setIsVerifyingPayment(false);
-                }
-              }}
-              disabled={isVerifyingPayment || !rejectionReason.trim()}
-            >
-              {isVerifyingPayment && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              <XCircle className="h-4 w-4 mr-2" />
-              Tolak Pembayaran
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -4799,6 +4819,7 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
   const [sellerArticles, setSellerArticles] = useState<Article[]>([]);
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
   const [isArticleDialogOpen, setIsArticleDialogOpen] = useState(false);
+  const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
   const [isSavingArticle, setIsSavingArticle] = useState(false);
   const [articleForm, setArticleForm] = useState({
     title: '',
@@ -4806,26 +4827,25 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
     content: '',
     thumbnail: '',
   });
-  
+
   // Chat states
-  const [chats, setChats] = useState<Array<{
+  const [sellerChats, setSellerChats] = useState<Array<{
     id: string;
-    buyerId: string;
+    userId: string;
     sellerId: string;
-    orderId: string | null;
+    productId: string | null;
+    createdAt: string;
     updatedAt: string;
-    buyer: { id: string; name: string; avatar: string | null };
-    seller: { id: string; storeName: string; storeLogo: string | null };
-    messages: Array<{ id: string; senderId: string; message: string; createdAt: string; isRead: boolean }>;
-    order?: { id: string; orderNumber: string; status: string } | null;
+    user: { id: string; name: string; avatar: string | null };
+    messages: Array<{ id: string; content: string; createdAt: string; sender: { id: string; name: string } }>;
     _count?: { messages: number };
   }>>([]);
   const [isLoadingChats, setIsLoadingChats] = useState(false);
-  const [isChatDialogOpen, setIsChatDialogOpen] = useState(false);
-  const [selectedChat, setSelectedChat] = useState<typeof chats[0] | null>(null);
-  const [chatMessage, setChatMessage] = useState('');
-  const [isSendingMessage, setIsSendingMessage] = useState(false);
-  
+  const [selectedChat, setSelectedChat] = useState<typeof sellerChats[0] | null>(null);
+  const [chatMessages, setChatMessages] = useState<Array<{ id: string; content: string; createdAt: string; sender: { id: string; name: string; avatar: string | null } }>>([]);
+  const [newChatMessage, setNewChatMessage] = useState('');
+  const [isSendingChatMessage, setIsSendingChatMessage] = useState(false);
+
   const { toast } = useToast();
   
   const sellerData = data as {
@@ -4864,7 +4884,16 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
     if (!user) return;
     setIsLoadingProducts(true);
     try {
-      const res = await fetch(`/api/products?sellerId=${user.id}&includeInactive=true&limit=100`);
+      // First get the seller profile to get the correct sellerId
+      const sellerRes = await fetch(`/api/users/${user.id}/seller`);
+      const sellerData = await sellerRes.json();
+      const sellerId = sellerData.data?.id;
+      if (!sellerId) {
+        setProducts([]);
+        setIsLoadingProducts(false);
+        return;
+      }
+      const res = await fetch(`/api/products?sellerId=${sellerId}&includeInactive=true&limit=100`);
       const data = await res.json();
       if (data.success) {
         setProducts(data.data);
@@ -4907,6 +4936,80 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
     }
   }, [activeTab, user]);
 
+  // Fetch seller's chats
+  const fetchSellerChats = async () => {
+    if (!user) return;
+    setIsLoadingChats(true);
+    try {
+      const res = await fetch(`/api/chats?sellerId=${user.id}`);
+      const data = await res.json();
+      if (data.success) {
+        setSellerChats(data.data);
+      }
+    } catch (error) {
+      console.error('Error fetching chats:', error);
+    } finally {
+      setIsLoadingChats(false);
+    }
+  };
+
+  // Load chats when tab changes to chat
+  useEffect(() => {
+    if (activeTab === 'chat' && user) {
+      fetchSellerChats();
+    }
+  }, [activeTab, user]);
+
+  // Fetch chat messages when a chat is selected
+  const fetchChatMessages = async (chatId: string) => {
+    try {
+      const res = await fetch(`/api/chats?chatId=${chatId}`);
+      const data = await res.json();
+      if (data.success) {
+        setChatMessages(data.data.messages || []);
+        // Mark messages as read
+        await fetch('/api/chats', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chatId, userId: user?.id }),
+        });
+      }
+    } catch (error) {
+      console.error('Error fetching chat messages:', error);
+    }
+  };
+
+  // Handle send chat message
+  const handleSendChatMessage = async () => {
+    if (!newChatMessage.trim() || !selectedChat || !user) return;
+
+    setIsSendingChatMessage(true);
+    try {
+      const res = await fetch('/api/chats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'send',
+          chatId: selectedChat.id,
+          userId: user.id,
+          content: newChatMessage.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setChatMessages(prev => [...prev, data.data]);
+        setNewChatMessage('');
+        // Update chat list
+        fetchSellerChats();
+      }
+    } catch (error) {
+      console.error('Error sending message:', error);
+      toast({ title: 'Error', description: 'Gagal mengirim pesan', variant: 'destructive' });
+    } finally {
+      setIsSendingChatMessage(false);
+    }
+  };
+
   // Handle save article
   const handleSaveArticle = async () => {
     if (!user || !articleForm.title || !articleForm.content) {
@@ -4916,24 +5019,37 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
 
     setIsSavingArticle(true);
     try {
+      const isEditing = !!editingArticleId;
+      const method = isEditing ? 'PUT' : 'POST';
+      const body = isEditing
+        ? {
+            id: editingArticleId,
+            title: articleForm.title,
+            category: articleForm.category,
+            content: articleForm.content,
+            thumbnail: articleForm.thumbnail || null,
+          }
+        : {
+            title: articleForm.title,
+            category: articleForm.category,
+            content: articleForm.content,
+            thumbnail: articleForm.thumbnail || null,
+            authorId: user.id,
+            author: user.name,
+            isPublished: false,
+          };
+
       const res = await fetch('/api/articles', {
-        method: 'POST',
+        method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: articleForm.title,
-          category: articleForm.category,
-          content: articleForm.content,
-          thumbnail: articleForm.thumbnail || null,
-          authorId: user.id,
-          author: user.name,
-          isPublished: false, // Articles from seller need admin verification
-        }),
+        body: JSON.stringify(body),
       });
       const result = await res.json();
       if (result.success) {
-        toast({ title: 'Berhasil', description: 'Artikel berhasil dikirim untuk verifikasi admin' });
+        toast({ title: 'Berhasil', description: isEditing ? 'Artikel berhasil diperbarui' : 'Artikel berhasil dikirim untuk verifikasi admin' });
         setIsArticleDialogOpen(false);
         setArticleForm({ title: '', category: 'TIPS_PERAWATAN', content: '', thumbnail: '' });
+        setEditingArticleId(null);
         fetchSellerArticles();
       } else {
         throw new Error(result.error);
@@ -4964,79 +5080,6 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
       toast({ title: 'Error', description: 'Gagal menghapus artikel', variant: 'destructive' });
     }
   };
-
-  // Fetch chats
-  const fetchChats = async () => {
-    if (!user) return;
-    setIsLoadingChats(true);
-    try {
-      const res = await fetch(`/api/chats?userId=${user.id}&role=SELLER`);
-      const data = await res.json();
-      if (data.success) {
-        setChats(data.data);
-      }
-    } catch (error) {
-      console.error('Error fetching chats:', error);
-    } finally {
-      setIsLoadingChats(false);
-    }
-  };
-
-  // Open chat
-  const openChat = async (chatId: string) => {
-    if (!user) return;
-    try {
-      const res = await fetch(`/api/chats?chatId=${chatId}&userId=${user.id}`);
-      const data = await res.json();
-      if (data.success) {
-        setSelectedChat(data.data);
-        setIsChatDialogOpen(true);
-      }
-    } catch (error) {
-      console.error('Error opening chat:', error);
-    }
-  };
-
-  // Send message
-  const handleSendMessage = async () => {
-    if (!user || !chatMessage.trim() || !selectedChat) return;
-    
-    setIsSendingMessage(true);
-    try {
-      const res = await fetch('/api/chats', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chatId: selectedChat.id,
-          senderId: user.id,
-          message: chatMessage,
-        }),
-      });
-      const result = await res.json();
-      if (result.success) {
-        setChatMessage('');
-        setSelectedChat(prev => prev ? {
-          ...prev,
-          messages: [...prev.messages, result.data],
-        } : null);
-        fetchChats();
-      } else {
-        throw new Error(result.error);
-      }
-    } catch (error) {
-      console.error('Send message error:', error);
-      toast({ title: 'Error', description: 'Gagal mengirim pesan', variant: 'destructive' });
-    } finally {
-      setIsSendingMessage(false);
-    }
-  };
-
-  // Load chats when tab changes
-  useEffect(() => {
-    if (activeTab === 'chats' && user) {
-      fetchChats();
-    }
-  }, [activeTab, user]);
 
   // Open dialog for new product
   const openNewProductDialog = () => {
@@ -5090,10 +5133,18 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
     }
 
     // Get seller profile
-    const sellerRes = await fetch(`/api/users/${user.id}/seller`);
-    const sellerData = await sellerRes.json();
-    if (!sellerData.success || !sellerData.data) {
-      toast({ title: 'Error', description: 'Profil penjual tidak ditemukan', variant: 'destructive' });
+    let sellerId = '';
+    try {
+      const sellerRes = await fetch(`/api/users/${user.id}/seller`);
+      const sellerData = await sellerRes.json();
+      if (!sellerData.success || !sellerData.data) {
+        toast({ title: 'Error', description: 'Profil penjual tidak ditemukan. Silakan lengkapi profil toko terlebih dahulu.', variant: 'destructive' });
+        return;
+      }
+      sellerId = sellerData.data.id;
+    } catch (error) {
+      console.error('Error fetching seller profile:', error);
+      toast({ title: 'Error', description: 'Gagal mengambil data penjual. Periksa koneksi internet Anda.', variant: 'destructive' });
       return;
     }
 
@@ -5105,10 +5156,10 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
         .filter((url) => url.length > 0);
 
       const productData = {
-        sellerId: sellerData.data.id,
+        sellerId,
         name: productForm.name,
         category: productForm.category,
-        description: productForm.description,
+        description: productForm.description || productForm.name,
         price: parseFloat(productForm.price),
         discountPrice: productForm.discountPrice ? parseFloat(productForm.discountPrice) : null,
         stock: parseInt(productForm.stock),
@@ -5138,7 +5189,7 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
           fetchProducts();
           setIsProductDialogOpen(false);
         } else {
-          toast({ title: 'Error', description: data.error, variant: 'destructive' });
+          toast({ title: 'Error', description: data.error || 'Gagal memperbarui produk', variant: 'destructive' });
         }
       } else {
         // Create new product
@@ -5154,11 +5205,12 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
           onRefresh();
           setIsProductDialogOpen(false);
         } else {
-          toast({ title: 'Error', description: data.error, variant: 'destructive' });
+          toast({ title: 'Error', description: data.error || 'Gagal menambahkan produk', variant: 'destructive' });
         }
       }
-    } catch {
-      toast({ title: 'Error', description: 'Terjadi kesalahan', variant: 'destructive' });
+    } catch (error) {
+      console.error('Save product error:', error);
+      toast({ title: 'Error', description: 'Gagal menyimpan produk. Periksa koneksi internet Anda.', variant: 'destructive' });
     } finally {
       setIsSavingProduct(false);
     }
@@ -5340,10 +5392,9 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="products">Produk</TabsTrigger>
           <TabsTrigger value="orders">Pesanan</TabsTrigger>
-          <TabsTrigger value="chats">Pesan</TabsTrigger>
           <TabsTrigger value="articles">Artikel</TabsTrigger>
-          <TabsTrigger value="finance">Laporan Keuangan</TabsTrigger>
           <TabsTrigger value="withdrawal">Pencairan</TabsTrigger>
+          <TabsTrigger value="chat">Chat</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-6">
@@ -5360,14 +5411,15 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
                 </div>
               </CardContent>
             </Card>
-            <Card>
+            <Card className="bg-gradient-to-br from-emerald-500 to-emerald-600 text-white">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-gray-500 text-sm">Barang di Checkout</p>
-                    <p className="text-2xl font-bold text-gray-900 dark:text-white">{sellerData.orders?.itemsInCheckout || 0}</p>
+                    <p className="text-emerald-100 text-sm">Pendapatan Bersih</p>
+                    <p className="text-2xl font-bold">{formatPrice(sellerData.orders?.totalRevenue || 0)}</p>
+                    <p className="text-xs text-emerald-200 mt-1">Setelah potongan komisi</p>
                   </div>
-                  <ShoppingBag className="h-10 w-10 text-yellow-500" />
+                  <Wallet className="h-10 w-10 text-emerald-200" />
                 </div>
               </CardContent>
             </Card>
@@ -5442,6 +5494,64 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
                   </div>
                 ))}
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Sales by Category */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Penjualan per Kategori</CardTitle>
+              <CardDescription>Statistik penjualan toko Anda berdasarkan kategori produk</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {(() => {
+                const salesByCategory = (data as Record<string, unknown>).salesByCategory as Record<string, { quantity: number; revenue: number }> | undefined;
+                const categories: ProductCategory[] = ['TANAMAN_DAUN', 'TANAMAN_BERBUNGA', 'SUKULEN_KAKTUS', 'STARTER_KIT'];
+                const totalRevenue = salesByCategory ? Object.values(salesByCategory).reduce((sum, cat) => sum + cat.revenue, 0) : 0;
+
+                if (!salesByCategory || totalRevenue === 0) {
+                  return (
+                    <div className="text-center py-8 text-gray-500">
+                      <BarChart3 className="h-12 w-12 mx-auto mb-4 text-gray-300" />
+                      <p>Belum ada data penjualan</p>
+                      <p className="text-sm mt-1">Statistik akan muncul setelah ada penjualan</p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-4">
+                    {categories.map((cat) => {
+                      const catData = salesByCategory[cat] || { quantity: 0, revenue: 0 };
+                      if (catData.revenue === 0) return null;
+                      const percentage = (catData.revenue / totalRevenue) * 100;
+                      const Icon = CATEGORY_ICONS[cat];
+                      const info = CATEGORY_INFO[cat];
+
+                      return (
+                        <div key={cat} className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 bg-green-100 dark:bg-green-800 rounded-lg flex items-center justify-center">
+                                <Icon className="h-4 w-4 text-green-600 dark:text-green-400" />
+                              </div>
+                              <div>
+                                <p className="font-medium text-gray-900 dark:text-white">{info.label}</p>
+                                <p className="text-xs text-gray-500">{catData.quantity} terjual</p>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-semibold text-green-600 dark:text-green-400">{formatPrice(catData.revenue)}</p>
+                              <p className="text-xs text-gray-500">{percentage.toFixed(1)}%</p>
+                            </div>
+                          </div>
+                          <Progress value={percentage} className="h-2" />
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </CardContent>
           </Card>
         </TabsContent>
@@ -6021,72 +6131,6 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
           </Dialog>
         </TabsContent>
 
-        <TabsContent value="chats">
-          <Card>
-            <CardHeader>
-              <CardTitle>Pesan dari Pembeli</CardTitle>
-              <CardDescription>Komunikasi dengan pembeli</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {isLoadingChats ? (
-                <div className="space-y-4">
-                  {[1, 2].map((i) => (
-                    <div key={i} className="flex gap-4 p-4 border rounded-lg">
-                      <Skeleton className="w-12 h-12 rounded-full" />
-                      <div className="flex-1 space-y-2">
-                        <Skeleton className="h-4 w-1/3" />
-                        <Skeleton className="h-3 w-2/3" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : chats.length > 0 ? (
-                <div className="space-y-2">
-                  {chats.map((chat) => (
-                    <div
-                      key={chat.id}
-                      className="flex gap-4 p-4 border rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-green-900/20 transition-colors"
-                      onClick={() => openChat(chat.id)}
-                    >
-                      <div className="w-12 h-12 bg-green-100 dark:bg-green-800 rounded-full flex items-center justify-center overflow-hidden flex-shrink-0">
-                        {chat.buyer.avatar ? (
-                          <img src={chat.buyer.avatar} alt={chat.buyer.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <User className="h-6 w-6 text-green-600" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-medium text-gray-900 dark:text-white">{chat.buyer.name}</span>
-                          {chat._count && chat._count.messages > 0 && (
-                            <Badge className="bg-green-600 text-white text-xs">{chat._count.messages}</Badge>
-                          )}
-                        </div>
-                        {chat.order && (
-                          <span className="text-xs text-gray-500">Pesanan #{chat.order.orderNumber}</span>
-                        )}
-                        {chat.messages.length > 0 && (
-                          <p className="text-sm text-gray-500 truncate mt-1">
-                            {chat.messages[0].message}
-                          </p>
-                        )}
-                        <p className="text-xs text-gray-400 mt-1">
-                          {new Date(chat.updatedAt).toLocaleDateString('id-ID')}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-8 text-gray-500">
-                  <MessageSquare className="h-12 w-12 mx-auto mb-4" />
-                  <p>Belum ada pesan dari pembeli</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
         <TabsContent value="articles">
           <div className="space-y-6">
             <Card>
@@ -6124,7 +6168,7 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
                       <div key={article.id} className="flex gap-4 p-4 border rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800">
                         <div className="w-20 h-14 bg-green-100 dark:bg-green-900 rounded flex items-center justify-center overflow-hidden flex-shrink-0 relative">
                           {article.thumbnail ? (
-                            <Image src={article.thumbnail} alt={article.title} fill className="object-cover" />
+                            <Image src={article.thumbnail} alt={article.title} fill className="object-cover" unoptimized />
                           ) : (
                             <BookOpen className="h-6 w-6 text-green-600" />
                           )}
@@ -6153,6 +6197,22 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
                           )}
                         </div>
                         <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setEditingArticleId(article.id);
+                              setArticleForm({
+                                title: article.title,
+                                category: article.category,
+                                content: article.content,
+                                thumbnail: article.thumbnail || '',
+                              });
+                              setIsArticleDialogOpen(true);
+                            }}
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
                           <Button
                             size="sm"
                             variant="outline"
@@ -6202,12 +6262,13 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
             setIsArticleDialogOpen(open);
             if (!open) {
               setArticleForm({ title: '', category: 'TIPS_PERAWATAN', content: '', thumbnail: '' });
+              setEditingArticleId(null);
             }
           }}>
             <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
               <DialogHeader>
-                <DialogTitle>Tulis Artikel Edukasi</DialogTitle>
-                <DialogDescription>Bagikan pengetahuan Anda tentang tanaman kepada pembeli</DialogDescription>
+                <DialogTitle>{editingArticleId ? 'Edit Artikel Edukasi' : 'Tulis Artikel Edukasi'}</DialogTitle>
+                <DialogDescription>{editingArticleId ? 'Perbarui informasi artikel' : 'Bagikan pengetahuan Anda tentang tanaman kepada pembeli'}</DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <div>
@@ -6249,9 +6310,7 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
                       alt="Preview"
                       fill
                       className="object-cover"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = 'none';
-                      }}
+                      unoptimized
                     />
                   </div>
                 )}
@@ -6269,6 +6328,7 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
                 <Button variant="outline" onClick={() => {
                   setIsArticleDialogOpen(false);
                   setArticleForm({ title: '', category: 'TIPS_PERAWATAN', content: '', thumbnail: '' });
+                  setEditingArticleId(null);
                 }}>Batal</Button>
                 <Button
                   className="bg-green-600 hover:bg-green-700"
@@ -6276,111 +6336,11 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
                   disabled={isSavingArticle}
                 >
                   {isSavingArticle && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                  Kirim untuk Verifikasi
+                  {editingArticleId ? 'Perbarui Artikel' : 'Kirim untuk Verifikasi'}
                 </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
-        </TabsContent>
-
-        <TabsContent value="finance">
-          <div className="space-y-6">
-            {/* Financial Summary */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Ringkasan Keuangan</CardTitle>
-                <CardDescription>Laporan pendapatan setelah potongan komisi admin</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid md:grid-cols-3 gap-4">
-                  <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                    <div className="text-sm text-gray-500">Total Penjualan Kotor</div>
-                    <div className="text-2xl font-bold text-blue-600">{formatPrice(sellerData.orders?.totalSales || 0)}</div>
-                  </div>
-                  <div className="p-4 bg-red-50 dark:bg-red-900/20 rounded-lg">
-                    <div className="text-sm text-gray-500">Total Potongan Admin</div>
-                    <div className="text-2xl font-bold text-red-600">
-                      {formatPrice((sellerData.orders?.totalSales || 0) * 0.05)}
-                    </div>
-                    <div className="text-xs text-gray-400 mt-1">Komisi 5%</div>
-                  </div>
-                  <div className="p-4 bg-green-50 dark:bg-green-900/20 rounded-lg">
-                    <div className="text-sm text-gray-500">Pendapatan Bersih</div>
-                    <div className="text-2xl font-bold text-green-600">
-                      {formatPrice((sellerData.orders?.totalSales || 0) * 0.95)}
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Completed Orders Financial Report */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Pesanan Selesai</CardTitle>
-                <CardDescription>Detail keuangan dari pesanan yang telah selesai</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {orders.filter(o => o.status === 'COMPLETED').length === 0 ? (
-                  <div className="text-center py-8">
-                    <DollarSign className="h-12 w-12 mx-auto text-gray-300 mb-4" />
-                    <p className="text-gray-500">Belum ada pesanan selesai</p>
-                    <p className="text-sm text-gray-400 mt-1">Laporan keuangan akan muncul setelah pesanan selesai</p>
-                  </div>
-                ) : (
-                  <div className="space-y-3 max-h-96 overflow-y-auto">
-                    {orders.filter(o => o.status === 'COMPLETED').map((order) => (
-                      <div key={order.id} className="p-4 border rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800">
-                        <div className="flex justify-between items-start mb-2">
-                          <div>
-                            <div className="font-medium">{order.orderNumber}</div>
-                            <div className="text-sm text-gray-500">
-                              {new Date(order.completedAt || order.createdAt).toLocaleDateString('id-ID', {
-                                day: 'numeric',
-                                month: 'long',
-                                year: 'numeric'
-                              })}
-                            </div>
-                          </div>
-                          <Badge className="bg-green-100 text-green-700">Selesai</Badge>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2 text-sm mt-3">
-                          <div>
-                            <span className="text-gray-500">Kotor:</span>
-                            <div className="font-medium">{formatPrice(order.subtotal)}</div>
-                          </div>
-                          <div>
-                            <span className="text-gray-500">Komisi:</span>
-                            <div className="font-medium text-red-600">-{formatPrice(order.commissionTotal)}</div>
-                          </div>
-                          <div>
-                            <span className="text-gray-500">Bersih:</span>
-                            <div className="font-medium text-green-600">{formatPrice(order.subtotal - order.commissionTotal)}</div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Info Card */}
-            <Card className="bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800">
-              <CardContent className="p-6">
-                <h4 className="font-medium text-yellow-800 dark:text-yellow-200 mb-3 flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5" />
-                  Informasi Penting
-                </h4>
-                <ul className="text-sm text-yellow-700 dark:text-yellow-300 space-y-2">
-                  <li>• Komisi admin sebesar 5% dari total penjualan (belum termasuk ongkir)</li>
-                  <li>• Pendapatan masuk ke saldo setelah pesanan selesai</li>
-                  <li>• Pencairan dana dapat diajukan melalui menu Pencairan</li>
-                  <li>• Proses pencairan membutuhkan waktu 1-3 hari kerja</li>
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
         </TabsContent>
 
         <TabsContent value="withdrawal">
@@ -6525,87 +6485,142 @@ function SellerDashboard({ data, orders, onRefresh, formatPrice, user }: SellerD
             </DialogContent>
           </Dialog>
         </TabsContent>
-      </Tabs>
 
-      {/* Chat Dialog */}
-      <Dialog open={isChatDialogOpen} onOpenChange={setIsChatDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-green-100 dark:bg-green-800 rounded-full flex items-center justify-center overflow-hidden">
-                {selectedChat?.buyer.avatar ? (
-                  <img src={selectedChat.buyer.avatar} alt={selectedChat.buyer.name} className="w-full h-full object-cover" />
-                ) : (
-                  <User className="h-5 w-5 text-green-600" />
-                )}
-              </div>
-              <div>
-                <DialogTitle className="text-left">{selectedChat?.buyer.name}</DialogTitle>
-                {selectedChat?.order && (
-                  <DialogDescription className="text-xs">
-                    Pesanan #{selectedChat.order.orderNumber}
-                  </DialogDescription>
-                )}
-              </div>
-            </div>
-          </DialogHeader>
-
-          {/* Messages */}
-          <div className="h-80 overflow-y-auto border rounded-lg p-4 bg-gray-50 dark:bg-green-900/20">
-            {selectedChat?.messages && selectedChat.messages.length > 0 ? (
-              <div className="space-y-3">
-                {selectedChat.messages.map((msg) => {
-                  const isMine = msg.senderId === user?.id;
-                  return (
-                    <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-[80%] p-3 rounded-lg ${
-                        isMine 
-                          ? 'bg-green-600 text-white rounded-br-none' 
-                          : 'bg-white dark:bg-green-800 border rounded-bl-none'
-                      }`}>
-                        <p className="text-sm">{msg.message}</p>
-                        <p className={`text-xs mt-1 ${isMine ? 'text-green-100' : 'text-gray-500'}`}>
-                          {new Date(msg.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center justify-center h-full text-gray-500">
-                <p>Belum ada pesan</p>
-              </div>
-            )}
-          </div>
-
-          {/* Input */}
-          <div className="flex gap-2">
-            <Input
-              placeholder="Ketik pesan..."
-              value={chatMessage}
-              onChange={(e) => setChatMessage(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSendMessage();
-                }
-              }}
-            />
-            <Button 
-              className="bg-green-600 hover:bg-green-700"
-              onClick={handleSendMessage}
-              disabled={isSendingMessage || !chatMessage.trim()}
-            >
-              {isSendingMessage ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+        <TabsContent value="chat" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MessageSquare className="h-5 w-5 text-green-600" />
+                Chat dengan Pembeli
+              </CardTitle>
+              <CardDescription>
+                Balas pertanyaan dari pembeli
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isLoadingChats ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-8 w-8 animate-spin text-green-600" />
+                </div>
+              ) : sellerChats.length === 0 ? (
+                <div className="text-center py-12">
+                  <MessageSquare className="h-16 w-16 mx-auto text-gray-300 mb-4" />
+                  <h3 className="text-lg font-semibold text-gray-700 mb-2">Belum ada chat</h3>
+                  <p className="text-gray-500">Chat dari pembeli akan muncul di sini</p>
+                </div>
               ) : (
-                <Send className="h-4 w-4" />
+                <div className="grid md:grid-cols-3 gap-4">
+                  {/* Chat List */}
+                  <div className="md:col-span-1 border rounded-lg overflow-hidden">
+                    <div className="bg-gray-50 dark:bg-gray-800 p-3 border-b">
+                      <h4 className="font-medium text-sm">Daftar Chat</h4>
+                    </div>
+                    <ScrollArea className="h-[400px]">
+                      {sellerChats.map((chat) => (
+                        <button
+                          key={chat.id}
+                          onClick={() => {
+                            setSelectedChat(chat);
+                            fetchChatMessages(chat.id);
+                          }}
+                          className={`w-full p-3 text-left border-b hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors ${selectedChat?.id === chat.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-green-100 dark:bg-green-800 rounded-full flex items-center justify-center">
+                              <User className="h-5 w-5 text-green-600" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="font-medium text-sm truncate">{chat.user.name}</div>
+                              <div className="text-xs text-gray-500 truncate">
+                                {chat.messages[0]?.content || 'Belum ada pesan'}
+                              </div>
+                            </div>
+                            {chat._count && chat._count.messages > 0 && (
+                              <Badge className="bg-green-600 text-white text-xs">
+                                {chat._count.messages}
+                              </Badge>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </ScrollArea>
+                  </div>
+
+                  {/* Chat Messages */}
+                  <div className="md:col-span-2 border rounded-lg overflow-hidden flex flex-col">
+                    {selectedChat ? (
+                      <>
+                        <div className="bg-gray-50 dark:bg-gray-800 p-3 border-b">
+                          <h4 className="font-medium">{selectedChat.user.name}</h4>
+                        </div>
+                        <ScrollArea className="flex-1 h-[300px] p-4">
+                          {chatMessages.length === 0 ? (
+                            <div className="flex items-center justify-center h-full text-gray-500">
+                              Belum ada pesan
+                            </div>
+                          ) : (
+                            <div className="space-y-3">
+                              {chatMessages.map((msg) => (
+                                <div
+                                  key={msg.id}
+                                  className={`flex ${msg.sender.id === user?.id ? 'justify-end' : 'justify-start'}`}
+                                >
+                                  <div
+                                    className={`max-w-[80%] p-3 rounded-lg ${
+                                      msg.sender.id === user?.id
+                                        ? 'bg-green-600 text-white rounded-br-none'
+                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-bl-none'
+                                    }`}
+                                  >
+                                    <p className="text-sm">{msg.content}</p>
+                                    <span className={`text-xs ${msg.sender.id === user?.id ? 'text-green-100' : 'text-gray-500'}`}>
+                                      {new Date(msg.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </ScrollArea>
+                        <div className="p-3 border-t flex gap-2">
+                          <Input
+                            placeholder="Ketik balasan..."
+                            value={newChatMessage}
+                            onChange={(e) => setNewChatMessage(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault();
+                                handleSendChatMessage();
+                              }
+                            }}
+                            disabled={isSendingChatMessage}
+                            className="flex-1"
+                          />
+                          <Button
+                            onClick={handleSendChatMessage}
+                            disabled={!newChatMessage.trim() || isSendingChatMessage}
+                            className="bg-green-600 hover:bg-green-700"
+                          >
+                            {isSendingChatMessage ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Send className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-center h-full text-gray-500 py-12">
+                        Pilih chat untuk melihat pesan
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -6664,45 +6679,48 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
     rating: number;
     comment: string | null;
     createdAt: string;
+    productId: string;
     product: { id: string; name: string; thumbnail: string | null };
     order: { orderNumber: string };
   }>>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(false);
   const [isReviewDialogOpen, setIsReviewDialogOpen] = useState(false);
   const [selectedOrderForReview, setSelectedOrderForReview] = useState<Order | null>(null);
+  const [editingReview, setEditingReview] = useState<{ id: string; rating: number; comment: string; productId: string } | null>(null);
   const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' });
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
-  const [editingReview, setEditingReview] = useState<{ id: string; rating: number; comment: string | null } | null>(null);
-  const [isEditReviewDialogOpen, setIsEditReviewDialogOpen] = useState(false);
-  const [isUpdatingReview, setIsUpdatingReview] = useState(false);
-  
-  // Order completion state
-  const [isCompletingOrder, setIsCompletingOrder] = useState(false);
   
   // Chat states
   const [chats, setChats] = useState<Array<{
     id: string;
-    buyerId: string;
     sellerId: string;
-    orderId: string | null;
-    updatedAt: string;
-    buyer: { id: string; name: string; avatar: string | null };
-    seller: { id: string; storeName: string; storeLogo: string | null };
-    messages: Array<{ id: string; senderId: string; message: string; createdAt: string; isRead: boolean }>;
-    order?: { id: string; orderNumber: string; status: string } | null;
-    _count?: { messages: number };
+    seller: { id: string; name: string; seller: { storeName: string } | null };
+    productId: string | null;
+    product: { id: string; name: string } | null;
+    messages: Array<{ id: string; senderId: string; content: string; isRead: boolean; createdAt: string }>;
+    createdAt: string;
   }>>([]);
   const [isLoadingChats, setIsLoadingChats] = useState(false);
-  const [isChatDialogOpen, setIsChatDialogOpen] = useState(false);
   const [selectedChat, setSelectedChat] = useState<typeof chats[0] | null>(null);
-  const [chatMessage, setChatMessage] = useState('');
+  const [newMessage, setNewMessage] = useState('');
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   
-  // Complain/Dispute states
-  const [isDisputeDialogOpen, setIsDisputeDialogOpen] = useState(false);
-  const [selectedOrderForDispute, setSelectedOrderForDispute] = useState<Order | null>(null);
-  const [disputeForm, setDisputeForm] = useState({ reason: '', description: '', images: '' });
-  const [isSubmittingDispute, setIsSubmittingDispute] = useState(false);
+  // Tracking states
+  const [isTrackingDialogOpen, setIsTrackingDialogOpen] = useState(false);
+  const [trackingOrder, setTrackingOrder] = useState<Order | null>(null);
+  
+  // Invoice states
+  const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
+  const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
+
+  // Complaint states
+  const [isComplaintDialogOpen, setIsComplaintDialogOpen] = useState(false);
+  const [complaintOrder, setComplaintOrder] = useState<Order | null>(null);
+  const [complaintForm, setComplaintForm] = useState({ reason: '', description: '' });
+  const [isSubmittingComplaint, setIsSubmittingComplaint] = useState(false);
+  const [isConfirmCompleteDialogOpen, setIsConfirmCompleteDialogOpen] = useState(false);
+  const [completingOrder, setCompletingOrder] = useState<Order | null>(null);
+  const [isCompletingOrder, setIsCompletingOrder] = useState(false);
   
   const { toast } = useToast();
 
@@ -6742,7 +6760,66 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
     if (activeTab === 'reviews' && user) {
       fetchUserReviews();
     }
+    if (activeTab === 'chat' && user) {
+      fetchChats();
+    }
   }, [activeTab, user]);
+
+  // Fetch user chats
+  const fetchChats = async () => {
+    if (!user) return;
+    setIsLoadingChats(true);
+    try {
+      const res = await fetch(`/api/chats?userId=${user.id}`);
+      const data = await res.json();
+      if (data.success) {
+        setChats(data.data);
+      }
+    } catch (error) {
+      console.error('Error fetching chats:', error);
+    } finally {
+      setIsLoadingChats(false);
+    }
+  };
+
+  // Send message
+  const handleSendMessage = async () => {
+    if (!user || !selectedChat || !newMessage.trim()) return;
+    
+    setIsSendingMessage(true);
+    try {
+      const res = await fetch('/api/chats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatId: selectedChat.id,
+          senderId: user.id,
+          content: newMessage.trim(),
+        }),
+      });
+      
+      const data = await res.json();
+      if (data.success) {
+        setNewMessage('');
+        // Refresh chats to get updated messages
+        fetchChats();
+        // Update selected chat with new messages
+        if (data.data) {
+          setSelectedChat(prev => prev ? {
+            ...prev,
+            messages: [...prev.messages, data.data]
+          } : null);
+        }
+      } else {
+        throw new Error(data.error);
+      }
+    } catch (error) {
+      console.error('Error sending message:', error);
+      toast({ title: 'Error', description: 'Gagal mengirim pesan', variant: 'destructive' });
+    } finally {
+      setIsSendingMessage(false);
+    }
+  };
 
   // Fetch user reviews
   const fetchUserReviews = async () => {
@@ -6761,113 +6838,180 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
     }
   };
 
-  // Open review dialog
-  const openReviewDialog = (order: Order) => {
+  // Open review dialog for new review
+  const openReviewDialog = async (order: Order) => {
+    // Check if order already has a review
+    try {
+      const res = await fetch(`/api/reviews?orderId=${order.id}`);
+      const data = await res.json();
+      if (data.success && data.data) {
+        toast({ title: 'Sudah Ada Ulasan', description: 'Anda sudah memberikan ulasan untuk pesanan ini.', variant: 'default' });
+        return;
+      }
+    } catch {
+      // If check fails, continue to open dialog
+    }
     setSelectedOrderForReview(order);
+    setEditingReview(null);
     setReviewForm({ rating: 5, comment: '' });
     setIsReviewDialogOpen(true);
   };
 
-  // Handle order completion (buyer confirms package arrived)
-  const handleCompleteOrder = async (order: Order) => {
-    if (!confirm('Apakah Anda yakin paket telah sampai? Pesanan akan ditandai selesai.')) return;
-    
+  // Open review dialog for editing
+  const openEditReviewDialog = (review: typeof userReviews[0]) => {
+    setSelectedOrderForReview(null);
+    setEditingReview({ id: review.id, rating: review.rating, comment: review.comment || '', productId: review.productId });
+    setReviewForm({ rating: review.rating, comment: review.comment || '' });
+    setIsReviewDialogOpen(true);
+  };
+
+  // Open confirm complete dialog
+  const openConfirmCompleteDialog = (order: Order) => {
+    setCompletingOrder(order);
+    setIsConfirmCompleteDialogOpen(true);
+  };
+
+  // Handle mark order as completed
+  const handleCompleteOrder = async () => {
+    if (!completingOrder || !user) return;
     setIsCompletingOrder(true);
     try {
       const res = await fetch('/api/orders', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderId: order.id,
-          status: 'COMPLETED',
-        }),
+        body: JSON.stringify({ orderId: completingOrder.id, status: 'COMPLETED' }),
       });
-      const result = await res.json();
-      if (result.success) {
-        toast({ title: 'Berhasil', description: 'Pesanan telah diselesaikan. Silakan beri ulasan.' });
+      const data = await res.json();
+      if (data.success) {
+        toast({ title: 'Pesanan selesai', description: 'Pesanan telah ditandai selesai. Silakan beri ulasan.' });
+        setIsConfirmCompleteDialogOpen(false);
         onRefresh();
+        // Open review dialog directly - order was just completed so no review exists yet
+        setSelectedOrderForReview(completingOrder);
+        setEditingReview(null);
+        setReviewForm({ rating: 5, comment: '' });
+        setIsReviewDialogOpen(true);
       } else {
-        throw new Error(result.error);
+        toast({ title: 'Gagal', description: data.error || 'Terjadi kesalahan', variant: 'destructive' });
       }
-    } catch (error) {
-      console.error('Complete order error:', error);
-      toast({ title: 'Error', description: 'Gagal menyelesaikan pesanan', variant: 'destructive' });
+    } catch {
+      toast({ title: 'Gagal', description: 'Terjadi kesalahan pada server', variant: 'destructive' });
     } finally {
       setIsCompletingOrder(false);
     }
   };
 
-  // Open edit review dialog
-  const openEditReviewDialog = (review: { id: string; rating: number; comment: string | null }) => {
-    setEditingReview(review);
-    setReviewForm({ rating: review.rating, comment: review.comment || '' });
-    setIsEditReviewDialogOpen(true);
+  // Open complaint dialog
+  // Open invoice dialog
+  const openInvoiceDialog = (order: Order) => {
+    setInvoiceOrder(order);
+    setIsInvoiceDialogOpen(true);
   };
 
-  // Handle update review
-  const handleUpdateReview = async () => {
-    if (!editingReview) return;
-    
-    setIsUpdatingReview(true);
-    try {
-      const res = await fetch('/api/reviews', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          reviewId: editingReview.id,
-          rating: reviewForm.rating,
-          comment: reviewForm.comment,
-        }),
-      });
-      const result = await res.json();
-      if (result.success) {
-        toast({ title: 'Berhasil', description: 'Ulasan berhasil diperbarui' });
-        setIsEditReviewDialogOpen(false);
-        setEditingReview(null);
-        fetchUserReviews();
-      } else {
-        throw new Error(result.error);
-      }
-    } catch (error) {
-      console.error('Update review error:', error);
-      toast({ title: 'Error', description: 'Gagal memperbarui ulasan', variant: 'destructive' });
-    } finally {
-      setIsUpdatingReview(false);
+  const openComplaintDialog = (order: Order) => {
+    setComplaintOrder(order);
+    setComplaintForm({ reason: '', description: '' });
+    setIsComplaintDialogOpen(true);
+  };
+
+  // Handle submit complaint
+  const handleSubmitComplaint = async () => {
+    if (!complaintOrder || !user) return;
+    if (!complaintForm.reason.trim() || !complaintForm.description.trim()) {
+      toast({ title: 'Error', description: 'Mohon lengkapi alasan dan deskripsi komplain', variant: 'destructive' });
+      return;
     }
-  };
-
-  // Submit review
-  const handleSubmitReview = async () => {
-    if (!selectedOrderForReview || !user) return;
-    
-    setIsSubmittingReview(true);
+    setIsSubmittingComplaint(true);
     try {
-      const orderItem = selectedOrderForReview.items[0];
-      const res = await fetch('/api/reviews', {
+      const res = await fetch('/api/disputes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: user.id,
-          productId: orderItem.productId,
-          orderId: selectedOrderForReview.id,
-          rating: reviewForm.rating,
-          comment: reviewForm.comment,
+          orderId: complaintOrder.id,
+          buyerId: user.id,
+          sellerId: complaintOrder.sellerId,
+          reason: complaintForm.reason,
+          description: complaintForm.description,
         }),
       });
-
-      const result = await res.json();
-      if (result.success) {
-        toast({ title: 'Berhasil', description: 'Ulasan berhasil dikirim' });
-        setIsReviewDialogOpen(false);
-        setSelectedOrderForReview(null);
-        fetchUserReviews();
+      const data = await res.json();
+      if (data.success) {
+        toast({ title: 'Komplain terkirim', description: 'Komplain Anda telah berhasil dikirim dan akan ditinjau.' });
+        setIsComplaintDialogOpen(false);
         onRefresh();
       } else {
-        throw new Error(result.error);
+        toast({ title: 'Gagal', description: data.error || 'Terjadi kesalahan', variant: 'destructive' });
+      }
+    } catch {
+      toast({ title: 'Gagal', description: 'Terjadi kesalahan pada server', variant: 'destructive' });
+    } finally {
+      setIsSubmittingComplaint(false);
+    }
+  };
+
+  // Submit review (create or update)
+  const handleSubmitReview = async () => {
+    if (!user) return;
+    
+    setIsSubmittingReview(true);
+    try {
+      if (editingReview) {
+        // Update existing review
+        const res = await fetch('/api/reviews', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            reviewId: editingReview.id,
+            rating: reviewForm.rating,
+            comment: reviewForm.comment,
+          }),
+        });
+
+        const result = await res.json();
+        if (result.success) {
+          toast({ title: 'Berhasil', description: 'Ulasan berhasil diperbarui' });
+          setIsReviewDialogOpen(false);
+          setEditingReview(null);
+          fetchUserReviews();
+          onRefresh();
+        } else {
+          throw new Error(result.error);
+        }
+      } else if (selectedOrderForReview) {
+        // Create new review
+        const orderItem = selectedOrderForReview.items[0];
+        const res = await fetch('/api/reviews', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: user.id,
+            productId: orderItem.productId,
+            orderId: selectedOrderForReview.id,
+            rating: reviewForm.rating,
+            comment: reviewForm.comment,
+          }),
+        });
+
+        const result = await res.json();
+        if (result.success) {
+          toast({ title: 'Berhasil', description: 'Ulasan berhasil dikirim' });
+          setIsReviewDialogOpen(false);
+          setSelectedOrderForReview(null);
+          fetchUserReviews();
+          onRefresh();
+        } else {
+          throw new Error(result.error);
+        }
       }
     } catch (error) {
       console.error('Submit review error:', error);
-      toast({ title: 'Error', description: 'Gagal mengirim ulasan', variant: 'destructive' });
+      const msg = error instanceof Error ? error.message : 'Gagal menyimpan ulasan';
+      if (msg === 'SESSION_EXPIRED') {
+        logout();
+        toast({ title: 'Sesi expired', description: 'Silakan login kembali', variant: 'destructive' });
+      } else {
+        toast({ title: 'Gagal', description: msg, variant: 'destructive' });
+      }
     } finally {
       setIsSubmittingReview(false);
     }
@@ -6933,7 +7077,7 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
           fetchAddresses();
           setIsAddressDialogOpen(false);
         } else {
-          throw new Error(result.error);
+          toast({ title: 'Error', description: result.error || 'Gagal memperbarui alamat', variant: 'destructive' });
         }
       } else {
         // Create new address
@@ -6951,12 +7095,12 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
           fetchAddresses();
           setIsAddressDialogOpen(false);
         } else {
-          throw new Error(result.error);
+          toast({ title: 'Error', description: result.error || 'Gagal menambahkan alamat', variant: 'destructive' });
         }
       }
     } catch (error) {
       console.error('Save address error:', error);
-      toast({ title: 'Error', description: 'Gagal menyimpan alamat', variant: 'destructive' });
+      toast({ title: 'Error', description: 'Gagal menyimpan alamat. Periksa koneksi internet Anda.', variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }
@@ -7068,147 +7212,6 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
     }
   };
 
-  // Fetch chats
-  const fetchChats = async () => {
-    if (!user) return;
-    setIsLoadingChats(true);
-    try {
-      const res = await fetch(`/api/chats?userId=${user.id}&role=${user.role}`);
-      const data = await res.json();
-      if (data.success) {
-        setChats(data.data);
-      }
-    } catch (error) {
-      console.error('Error fetching chats:', error);
-    } finally {
-      setIsLoadingChats(false);
-    }
-  };
-
-  // Open chat with seller
-  const openChatWithSeller = async (order: Order) => {
-    if (!user) return;
-    setIsLoadingChats(true);
-    try {
-      const res = await fetch(`/api/chats?userId=${user.id}&sellerId=${order.sellerId}&role=BUYER`);
-      const data = await res.json();
-      if (data.success) {
-        setSelectedChat({
-          ...data.data,
-          order: { id: order.id, orderNumber: order.orderNumber, status: order.status },
-        });
-        setIsChatDialogOpen(true);
-      }
-    } catch (error) {
-      console.error('Error opening chat:', error);
-    } finally {
-      setIsLoadingChats(false);
-    }
-  };
-
-  // Open existing chat
-  const openChat = async (chatId: string) => {
-    if (!user) return;
-    try {
-      const res = await fetch(`/api/chats?chatId=${chatId}&userId=${user.id}`);
-      const data = await res.json();
-      if (data.success) {
-        setSelectedChat(data.data);
-        setIsChatDialogOpen(true);
-      }
-    } catch (error) {
-      console.error('Error opening chat:', error);
-    }
-  };
-
-  // Send message
-  const handleSendMessage = async () => {
-    if (!user || !chatMessage.trim() || !selectedChat) return;
-    
-    setIsSendingMessage(true);
-    try {
-      const res = await fetch('/api/chats', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chatId: selectedChat.id,
-          senderId: user.id,
-          message: chatMessage,
-        }),
-      });
-      const result = await res.json();
-      if (result.success) {
-        setChatMessage('');
-        // Update selected chat with new message
-        setSelectedChat(prev => prev ? {
-          ...prev,
-          messages: [...prev.messages, result.data],
-        } : null);
-        fetchChats();
-      } else {
-        throw new Error(result.error);
-      }
-    } catch (error) {
-      console.error('Send message error:', error);
-      toast({ title: 'Error', description: 'Gagal mengirim pesan', variant: 'destructive' });
-    } finally {
-      setIsSendingMessage(false);
-    }
-  };
-
-  // Open dispute dialog
-  const openDisputeDialog = (order: Order) => {
-    setSelectedOrderForDispute(order);
-    setDisputeForm({ reason: '', description: '', images: '' });
-    setIsDisputeDialogOpen(true);
-  };
-
-  // Submit dispute
-  const handleSubmitDispute = async () => {
-    if (!user || !selectedOrderForDispute) return;
-    if (!disputeForm.reason || !disputeForm.description) {
-      toast({ title: 'Error', description: 'Lengkapi alasan dan deskripsi komplain', variant: 'destructive' });
-      return;
-    }
-
-    setIsSubmittingDispute(true);
-    try {
-      const res = await fetch('/api/disputes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderId: selectedOrderForDispute.id,
-          buyerId: user.id,
-          sellerId: selectedOrderForDispute.sellerId,
-          reason: disputeForm.reason,
-          description: disputeForm.description,
-          images: disputeForm.images || null,
-        }),
-      });
-      const result = await res.json();
-      if (result.success) {
-        toast({ title: 'Berhasil', description: 'Komplain berhasil dikirim. Admin akan meninjau pesanan Anda.' });
-        setIsDisputeDialogOpen(false);
-        setSelectedOrderForDispute(null);
-        onRefresh();
-      } else {
-        throw new Error(result.error);
-      }
-    } catch (error) {
-      console.error('Submit dispute error:', error);
-      toast({ title: 'Error', description: 'Gagal mengirim komplain', variant: 'destructive' });
-    } finally {
-      setIsSubmittingDispute(false);
-    }
-  };
-
-  // Load chats when tab changes
-  useEffect(() => {
-    if (activeTab === 'chats' && user) {
-      fetchChats();
-    }
-  }, [activeTab, user]);
-
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="flex items-center justify-between mb-8">
@@ -7252,9 +7255,9 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="mb-6">
           <TabsTrigger value="orders">Pesanan Saya</TabsTrigger>
-          <TabsTrigger value="chats">Pesan</TabsTrigger>
           <TabsTrigger value="reviews">Ulasan Saya</TabsTrigger>
           <TabsTrigger value="addresses">Alamat</TabsTrigger>
+          <TabsTrigger value="chat">Chat</TabsTrigger>
           {user?.role === 'SELLER' && (
             <TabsTrigger value="store">Toko</TabsTrigger>
           )}
@@ -7274,7 +7277,18 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
                         <span className="font-medium">{order.orderNumber}</span>
                         <span className="text-sm text-gray-500 ml-4">{new Date(order.createdAt).toLocaleDateString('id-ID')}</span>
                       </div>
-                      <Badge className={ORDER_STATUS_LABELS[order.status].color}>{ORDER_STATUS_LABELS[order.status].label}</Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge className={ORDER_STATUS_LABELS[order.status].color}>{ORDER_STATUS_LABELS[order.status].label}</Badge>
+                        {order.paymentVerifiedAt && (
+                          <button
+                            onClick={() => openInvoiceDialog(order)}
+                            className="text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 px-2 py-1 rounded-md transition-colors font-medium flex items-center gap-1"
+                          >
+                            <FileText className="h-3 w-3" />
+                            Invoice Lunas
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <CardContent className="p-4">
                       <div className="space-y-3">
@@ -7302,7 +7316,7 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
                           <span className="text-gray-500">Total: </span>
                           <span className="font-bold text-green-600 text-lg">{formatPrice(order.total)}</span>
                         </div>
-                        <div className="flex gap-2 flex-wrap">
+                        <div className="flex gap-2">
                           {order.status === 'PENDING' && (
                             <>
                               {order.paymentProof ? (
@@ -7321,80 +7335,30 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
                               )}
                             </>
                           )}
-                          {order.status === 'DELIVERED' && (
-                            <>
-                              <Button 
-                                className="bg-green-600 hover:bg-green-700"
-                                onClick={() => handleCompleteOrder(order)}
-                                disabled={isCompletingOrder}
-                              >
-                                {isCompletingOrder ? (
-                                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                                ) : (
-                                  <CheckCircle className="h-4 w-4 mr-2" />
-                                )}
-                                Paket Sudah Sampai
-                              </Button>
-                              <Button 
-                                variant="outline"
-                                className="border-red-500 text-red-600 hover:bg-red-50"
-                                onClick={() => openDisputeDialog(order)}
-                              >
-                                <AlertTriangle className="h-4 w-4 mr-2" />
-                                Komplain
-                              </Button>
-                            </>
-                          )}
-                          {order.status === 'COMPLETED' && (
-                            <>
-                              <Button 
-                                className="bg-green-600 hover:bg-green-700"
-                                onClick={() => openReviewDialog(order)}
-                              >
-                                <Star className="h-4 w-4 mr-2" />
-                                Beri Ulasan
-                              </Button>
-                              <Button 
-                                variant="outline"
-                                className="border-green-600 text-green-700"
-                                onClick={() => openChatWithSeller(order)}
-                              >
-                                <MessageSquare className="h-4 w-4 mr-2" />
-                                Chat Penjual
-                              </Button>
-                            </>
+                          {(order.status === 'DELIVERED' || order.status === 'COMPLETED') && (
+                            <Button 
+                              className="bg-green-600 hover:bg-green-700"
+                              onClick={() => openReviewDialog(order)}
+                            >
+                              <Star className="h-4 w-4 mr-2" />
+                              Beri Ulasan
+                            </Button>
                           )}
                           {order.status === 'SHIPPED' && (
-                            <>
-                              <Button variant="outline" className="border-green-600 text-green-700">
+                            <div className="flex flex-wrap gap-2">
+                              <Button variant="outline" className="border-green-600 text-green-700" onClick={() => { setTrackingOrder(order); setIsTrackingDialogOpen(true); }}>
                                 <Truck className="h-4 w-4 mr-2" />
                                 Lacak Pengiriman
                               </Button>
-                              <Button 
-                                variant="outline"
-                                className="border-green-600 text-green-700"
-                                onClick={() => openChatWithSeller(order)}
-                              >
-                                <MessageSquare className="h-4 w-4 mr-2" />
-                                Chat Penjual
+                              <Button className="bg-green-600 hover:bg-green-700" onClick={() => openConfirmCompleteDialog(order)}>
+                                <CheckCircle className="h-4 w-4 mr-2" />
+                                Selesai / Paket Diterima
                               </Button>
-                            </>
-                          )}
-                          {order.status === 'PROCESSING' && (
-                            <Button 
-                              variant="outline"
-                              className="border-green-600 text-green-700"
-                              onClick={() => openChatWithSeller(order)}
-                            >
-                              <MessageSquare className="h-4 w-4 mr-2" />
-                              Chat Penjual
-                            </Button>
-                          )}
-                          {order.status === 'DISPUTE' && (
-                            <Badge className="bg-red-100 text-red-700">
-                              <AlertTriangle className="h-4 w-4 mr-1" />
-                              Dalam Sengketa
-                            </Badge>
+                              <Button variant="outline" className="border-red-400 text-red-600 hover:bg-red-50" onClick={() => openComplaintDialog(order)}>
+                                <AlertTriangle className="h-4 w-4 mr-2" />
+                                Komplain Tidak Sesuai
+                              </Button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -7411,72 +7375,316 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
           </Card>
         </TabsContent>
 
-        <TabsContent value="chats">
-          <Card>
-            <CardHeader>
-              <CardTitle>Pesan</CardTitle>
-              <CardDescription>Percakapan dengan penjual</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {isLoadingChats ? (
-                <div className="space-y-4">
-                  {[1, 2].map((i) => (
-                    <div key={i} className="flex gap-4 p-4 border rounded-lg">
-                      <Skeleton className="w-12 h-12 rounded-full" />
-                      <div className="flex-1 space-y-2">
-                        <Skeleton className="h-4 w-1/3" />
-                        <Skeleton className="h-3 w-2/3" />
-                      </div>
+        {/* Lacak Pengiriman Dialog */}
+        <Dialog open={isTrackingDialogOpen} onOpenChange={setIsTrackingDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Truck className="h-5 w-5 text-green-600" />
+                Lacak Pengiriman
+              </DialogTitle>
+              <DialogDescription>
+                Informasi pengiriman untuk pesanan {trackingOrder?.orderNumber}
+              </DialogDescription>
+            </DialogHeader>
+            {trackingOrder && (
+              <div className="space-y-4">
+                <div className="bg-green-50 dark:bg-green-900/30 rounded-lg p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-gray-500 dark:text-gray-400">Nama Ekspedisi</span>
+                    <Badge className="bg-green-600 text-white">
+                      {trackingOrder.expedition ? EXPEDITION_LABELS[trackingOrder.expedition]?.label || trackingOrder.expedition : '-'}
+                    </Badge>
+                  </div>
+                  <Separator />
+                  <div>
+                    <span className="text-sm text-gray-500 dark:text-gray-400 block mb-1">Nomor Resi</span>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 bg-white dark:bg-green-950 border border-green-200 dark:border-green-700 rounded-md px-3 py-2 font-mono text-sm font-medium text-gray-900 dark:text-green-100">
+                        {trackingOrder.trackingNumber || '-'}
+                      </code>
+                      {trackingOrder.trackingNumber && (
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="shrink-0 border-green-600 text-green-700 hover:bg-green-50"
+                          onClick={() => {
+                            navigator.clipboard.writeText(trackingOrder.trackingNumber || '');
+                            toast({ title: 'Nomor resi disalin' });
+                          }}
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
-                  ))}
+                  </div>
                 </div>
-              ) : chats.length > 0 ? (
-                <div className="space-y-2">
-                  {chats.map((chat) => (
-                    <div
-                      key={chat.id}
-                      className="flex gap-4 p-4 border rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-green-900/20 transition-colors"
-                      onClick={() => openChat(chat.id)}
-                    >
-                      <div className="w-12 h-12 bg-green-100 dark:bg-green-800 rounded-full flex items-center justify-center overflow-hidden flex-shrink-0">
-                        {chat.seller.storeLogo ? (
-                          <img src={chat.seller.storeLogo} alt={chat.seller.storeName} className="w-full h-full object-cover" />
-                        ) : (
-                          <Store className="h-6 w-6 text-green-600" />
-                        )}
+                <div className="text-xs text-gray-400 text-center">
+                  {trackingOrder.shippedAt && `Dikirim pada ${new Date(trackingOrder.shippedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`}
+                </div>
+              </div>
+            )}
+            <DialogFooter>
+              <Button onClick={() => setIsTrackingDialogOpen(false)} className="bg-green-600 hover:bg-green-700">
+                Tutup
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Konfirmasi Selesai / Paket Diterima Dialog */}
+        <Dialog open={isConfirmCompleteDialogOpen} onOpenChange={setIsConfirmCompleteDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <CheckCircle className="h-5 w-5 text-green-600" />
+                Konfirmasi Pesanan Selesai
+              </DialogTitle>
+              <DialogDescription>
+                Pesanan {completingOrder?.orderNumber}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="bg-green-50 dark:bg-green-900/30 rounded-lg p-4">
+                <p className="text-sm text-gray-700 dark:text-gray-300">
+                  Apakah Anda yakin ingin menandai pesanan ini sebagai <strong>selesai</strong>? 
+                  Pastikan paket sudah diterima dalam kondisi baik.
+                </p>
+              </div>
+              <p className="text-xs text-gray-500">
+                Setelah dikonfirmasi selesai, Anda akan diminta untuk memberikan ulasan terhadap produk yang dipesan.
+              </p>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => setIsConfirmCompleteDialogOpen(false)}>
+                Batal
+              </Button>
+              <Button 
+                className="bg-green-600 hover:bg-green-700" 
+                onClick={handleCompleteOrder}
+                disabled={isCompletingOrder}
+              >
+                {isCompletingOrder ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle className="h-4 w-4 mr-2" />}
+                Ya, Selesai
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Komplain Tidak Sesuai Dialog */}
+        <Dialog open={isComplaintDialogOpen} onOpenChange={setIsComplaintDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-red-500" />
+                Komplain Tidak Sesuai
+              </DialogTitle>
+              <DialogDescription>
+                Laporkan masalah untuk pesanan {complaintOrder?.orderNumber}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label>Alasan Komplain</Label>
+                <Select value={complaintForm.reason} onValueChange={(val) => setComplaintForm(prev => ({ ...prev, reason: val }))}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Pilih alasan komplain" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Produk tidak sesuai deskripsi">Produk tidak sesuai deskripsi</SelectItem>
+                    <SelectItem value="Produk rusak atau cacat">Produk rusak atau cacat</SelectItem>
+                    <SelectItem value="Produk tidak diterima">Produk tidak diterima</SelectItem>
+                    <SelectItem value="Jumlah produk tidak lengkap">Jumlah produk tidak lengkap</SelectItem>
+                    <SelectItem value="Kemasan rusak">Kemasan rusak</SelectItem>
+                    <SelectItem value="Lainnya">Lainnya</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Deskripsi Masalah</Label>
+                <Textarea
+                  placeholder="Jelaskan secara detail masalah yang Anda alami..."
+                  rows={4}
+                  value={complaintForm.description}
+                  onChange={(e) => setComplaintForm(prev => ({ ...prev, description: e.target.value }))}
+                />
+              </div>
+              <div className="bg-amber-50 dark:bg-amber-900/20 rounded-lg p-3">
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  Komplain Anda akan ditinjau oleh admin. Pesanan akan berubah status menjadi sengketa.
+                </p>
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => setIsComplaintDialogOpen(false)}>
+                Batal
+              </Button>
+              <Button 
+                className="bg-red-600 hover:bg-red-700 text-white" 
+                onClick={handleSubmitComplaint}
+                disabled={isSubmittingComplaint}
+              >
+                {isSubmittingComplaint ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <AlertTriangle className="h-4 w-4 mr-2" />}
+                Kirim Komplain
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Invoice Lunas Dialog */}
+        <Dialog open={isInvoiceDialogOpen} onOpenChange={setIsInvoiceDialogOpen}>
+          <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileText className="h-5 w-5 text-green-600" />
+                Invoice Pembayaran Lunas
+              </DialogTitle>
+              <DialogDescription>
+                Detail pembayaran untuk pesanan {invoiceOrder?.orderNumber}
+              </DialogDescription>
+            </DialogHeader>
+            {invoiceOrder && (
+              <div className="space-y-4">
+                {/* Invoice Header */}
+                <div className="bg-green-50 dark:bg-green-900/30 rounded-lg p-4 border border-green-200 dark:border-green-800">
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <p className="text-xs text-gray-500">Nomor Invoice</p>
+                      <p className="font-bold text-lg text-green-700 dark:text-green-400">INV-{invoiceOrder.orderNumber}</p>
+                    </div>
+                    <div className="text-right">
+                      <span className="inline-flex items-center gap-1 bg-green-600 text-white text-xs font-medium px-2 py-1 rounded-full">
+                        <Check className="h-3 w-3" />
+                        Lunas
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-sm mt-3">
+                    <div>
+                      <p className="text-xs text-gray-500">Tanggal Pesanan</p>
+                      <p className="font-medium">{new Date(invoiceOrder.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500">Tanggal Lunas</p>
+                      <p className="font-medium">{invoiceOrder.paymentVerifiedAt ? new Date(invoiceOrder.paymentVerifiedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Info Penjual */}
+                <div>
+                  <p className="text-xs font-medium text-gray-500 uppercase mb-2">Informasi Penjual</p>
+                  <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-3 text-sm">
+                    <p className="font-medium">{invoiceOrder.seller?.storeName || 'Penjual'}</p>
+                  </div>
+                </div>
+
+                {/* Info Pengiriman */}
+                <div>
+                  <p className="text-xs font-medium text-gray-500 uppercase mb-2">Alamat Pengiriman</p>
+                  <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-3 text-sm space-y-1">
+                    <p className="font-medium">{invoiceOrder.recipientName}</p>
+                    <p className="text-gray-600">{invoiceOrder.recipientPhone}</p>
+                    <p className="text-gray-600">{invoiceOrder.shippingAddress}</p>
+                  </div>
+                </div>
+
+                {/* Detail Produk */}
+                <div>
+                  <p className="text-xs font-medium text-gray-500 uppercase mb-2">Detail Pesanan</p>
+                  <div className="border rounded-lg overflow-hidden">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="bg-gray-50 dark:bg-gray-900">
+                          <th className="text-left py-2 px-3 font-medium text-gray-600">Produk</th>
+                          <th className="text-center py-2 px-3 font-medium text-gray-600">Qty</th>
+                          <th className="text-right py-2 px-3 font-medium text-gray-600">Harga</th>
+                          <th className="text-right py-2 px-3 font-medium text-gray-600">Subtotal</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {invoiceOrder.items.map((item, i) => (
+                          <tr key={i} className="border-t">
+                            <td className="py-2 px-3">{item.productName}</td>
+                            <td className="text-center py-2 px-3">{item.quantity}</td>
+                            <td className="text-right py-2 px-3">{formatPrice(item.price)}</td>
+                            <td className="text-right py-2 px-3 font-medium">{formatPrice(item.subtotal)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Ringkasan Pembayaran */}
+                <div>
+                  <p className="text-xs font-medium text-gray-500 uppercase mb-2">Ringkasan Pembayaran</p>
+                  <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-4 space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Subtotal Produk</span>
+                      <span>{formatPrice(invoiceOrder.subtotal)}</span>
+                    </div>
+                    {invoiceOrder.discountTotal > 0 && (
+                      <div className="flex justify-between text-green-600">
+                        <span>Diskon</span>
+                        <span>- {formatPrice(invoiceOrder.discountTotal)}</span>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-medium text-gray-900 dark:text-white">{chat.seller.storeName}</span>
-                          {chat._count && chat._count.messages > 0 && (
-                            <Badge className="bg-green-600 text-white text-xs">{chat._count.messages}</Badge>
-                          )}
+                    )}
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Ongkos Kirim{invoiceOrder.expedition ? ` (${invoiceOrder.expedition})` : ''}</span>
+                      <span>{formatPrice(invoiceOrder.shippingTotal || invoiceOrder.shippingCost)}</span>
+                    </div>
+                    <div className="border-t pt-2 mt-2 flex justify-between font-bold text-base">
+                      <span>Total Pembayaran</span>
+                      <span className="text-green-600">{formatPrice(invoiceOrder.total)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Info Pembayaran */}
+                <div>
+                  <p className="text-xs font-medium text-gray-500 uppercase mb-2">Metode Pembayaran</p>
+                  <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-3 text-sm space-y-1">
+                    {invoiceOrder.selectedBankName && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Bank</span>
+                        <span className="font-medium">{invoiceOrder.selectedBankName}</span>
+                      </div>
+                    )}
+                    {invoiceOrder.selectedBankAccount && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">No. Rekening</span>
+                        <span className="font-medium">{invoiceOrder.selectedBankAccount}</span>
+                      </div>
+                    )}
+                    {invoiceOrder.selectedHolderName && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Atas Nama</span>
+                        <span className="font-medium">{invoiceOrder.selectedHolderName}</span>
+                      </div>
+                    )}
+                    {invoiceOrder.paymentProof && (
+                      <div className="mt-2">
+                        <span className="text-gray-600">Bukti Pembayaran</span>
+                        <div className="mt-1 border rounded-lg p-1 inline-block">
+                          <a href={invoiceOrder.paymentProof} target="_blank" rel="noopener noreferrer">
+                            <img src={invoiceOrder.paymentProof} alt="Bukti Pembayaran" className="max-h-32 rounded cursor-pointer hover:opacity-80 transition-opacity" />
+                          </a>
                         </div>
-                        {chat.order && (
-                          <span className="text-xs text-gray-500">Pesanan #{chat.order.orderNumber}</span>
-                        )}
-                        {chat.messages.length > 0 && (
-                          <p className="text-sm text-gray-500 truncate mt-1">
-                            {chat.messages[0].message}
-                          </p>
-                        )}
-                        <p className="text-xs text-gray-400 mt-1">
-                          {new Date(chat.updatedAt).toLocaleDateString('id-ID')}
-                        </p>
                       </div>
-                    </div>
-                  ))}
+                    )}
+                  </div>
                 </div>
-              ) : (
-                <div className="text-center py-8 text-gray-500">
-                  <MessageSquare className="h-12 w-12 mx-auto mb-4" />
-                  <p>Belum ada percakapan</p>
-                  <p className="text-sm mt-1">Chat penjual dari halaman pesanan</p>
+
+                {/* Footer */}
+                <div className="text-center text-xs text-gray-400 pt-2 border-t">
+                  <p>Invoice ini diterbitkan secara otomatis oleh sistem BerKembang Marketplace</p>
+                  <p>Terima kasih atas pembelian Anda!</p>
                 </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
 
         <TabsContent value="reviews">
           <Card>
@@ -7512,19 +7720,9 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
                           )}
                         </div>
                         <div className="flex-1">
-                          <div className="flex items-center justify-between mb-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium text-gray-900 dark:text-white">{review.product.name}</span>
-                              <span className="text-xs text-gray-500">#{review.order.orderNumber}</span>
-                            </div>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => openEditReviewDialog(review)}
-                              className="text-green-600 hover:text-green-700"
-                            >
-                              <Edit className="h-4 w-4" />
-                            </Button>
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="font-medium text-gray-900 dark:text-white">{review.product.name}</span>
+                            <span className="text-xs text-gray-500">#{review.order.orderNumber}</span>
                           </div>
                           <div className="flex mb-2">
                             {[1, 2, 3, 4, 5].map((star) => (
@@ -7541,13 +7739,24 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
                           {review.comment && (
                             <p className="text-sm text-gray-600 dark:text-gray-300">{review.comment}</p>
                           )}
-                          <p className="text-xs text-gray-400 mt-2">
-                            {new Date(review.createdAt).toLocaleDateString('id-ID', {
-                              day: 'numeric',
-                              month: 'long',
-                              year: 'numeric',
-                            })}
-                          </p>
+                          <div className="flex items-center justify-between mt-2">
+                            <p className="text-xs text-gray-400">
+                              {new Date(review.createdAt).toLocaleDateString('id-ID', {
+                                day: 'numeric',
+                                month: 'long',
+                                year: 'numeric',
+                              })}
+                            </p>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEditReviewDialog(review)}
+                              className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                            >
+                              <Edit className="h-4 w-4 mr-1" />
+                              Edit
+                            </Button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -7698,6 +7907,156 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
           </Dialog>
         </TabsContent>
 
+        {/* Chat Tab */}
+        <TabsContent value="chat">
+          <Card>
+            <CardHeader>
+              <CardTitle>Chat dengan Penjual</CardTitle>
+              <CardDescription>Komunikasi langsung dengan penjual</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isLoadingChats ? (
+                <div className="space-y-4">
+                  {[1, 2].map((i) => (
+                    <div key={i} className="flex gap-4 p-4 border rounded-lg">
+                      <Skeleton className="w-12 h-12 rounded-full" />
+                      <div className="flex-1 space-y-2">
+                        <Skeleton className="h-4 w-1/3" />
+                        <Skeleton className="h-3 w-2/3" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : chats.length > 0 ? (
+                <div className="grid md:grid-cols-3 gap-4">
+                  {/* Chat List */}
+                  <div className="md:col-span-1 border rounded-lg overflow-hidden">
+                    <div className="p-3 bg-gray-50 dark:bg-green-900 border-b">
+                      <h4 className="font-medium">Daftar Chat</h4>
+                    </div>
+                    <div className="max-h-96 overflow-y-auto">
+                      {chats.map((chat) => (
+                        <div
+                          key={chat.id}
+                          className={`p-3 border-b cursor-pointer hover:bg-gray-50 dark:hover:bg-green-900/50 ${
+                            selectedChat?.id === chat.id ? 'bg-green-50 dark:bg-green-900/30' : ''
+                          }`}
+                          onClick={() => setSelectedChat(chat)}
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-green-100 dark:bg-green-800 rounded-full flex items-center justify-center">
+                              <Store className="h-5 w-5 text-green-600" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-medium truncate">
+                                {chat.seller?.seller?.storeName || chat.seller?.name || 'Penjual'}
+                              </p>
+                              <p className="text-xs text-gray-500 truncate">
+                                {chat.product?.name || 'Pesan'}
+                              </p>
+                            </div>
+                            {chat.messages.filter(m => !m.isRead && m.senderId !== user?.id).length > 0 && (
+                              <Badge className="bg-red-500 text-white text-xs">
+                                {chat.messages.filter(m => !m.isRead && m.senderId !== user?.id).length}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Chat Messages */}
+                  <div className="md:col-span-2 border rounded-lg overflow-hidden flex flex-col">
+                    {selectedChat ? (
+                      <>
+                        {/* Chat Header */}
+                        <div className="p-3 bg-gray-50 dark:bg-green-900 border-b">
+                          <h4 className="font-medium">
+                            {selectedChat.seller?.seller?.storeName || selectedChat.seller?.name || 'Penjual'}
+                          </h4>
+                          {selectedChat.product && (
+                            <p className="text-xs text-gray-500">{selectedChat.product.name}</p>
+                          )}
+                        </div>
+
+                        {/* Messages */}
+                        <div className="flex-1 p-4 max-h-80 overflow-y-auto space-y-3">
+                          {selectedChat.messages.length > 0 ? (
+                            selectedChat.messages.map((msg) => (
+                              <div
+                                key={msg.id}
+                                className={`flex ${msg.senderId === user?.id ? 'justify-end' : 'justify-start'}`}
+                              >
+                                <div
+                                  className={`max-w-[80%] p-3 rounded-lg ${
+                                    msg.senderId === user?.id
+                                      ? 'bg-green-600 text-white'
+                                      : 'bg-gray-100 dark:bg-green-800'
+                                  }`}
+                                >
+                                  <p className="text-sm">{msg.content}</p>
+                                  <p className={`text-xs mt-1 ${
+                                    msg.senderId === user?.id ? 'text-green-100' : 'text-gray-500'
+                                  }`}>
+                                    {new Date(msg.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                                  </p>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <p className="text-center text-gray-500">Belum ada pesan</p>
+                          )}
+                        </div>
+
+                        {/* Message Input */}
+                        <div className="p-3 border-t flex gap-2">
+                          <Input
+                            placeholder="Ketik pesan..."
+                            value={newMessage}
+                            onChange={(e) => setNewMessage(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault();
+                                handleSendMessage();
+                              }
+                            }}
+                            disabled={isSendingMessage}
+                          />
+                          <Button
+                            className="bg-green-600 hover:bg-green-700"
+                            onClick={handleSendMessage}
+                            disabled={isSendingMessage || !newMessage.trim()}
+                          >
+                            {isSendingMessage ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Send className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex-1 flex items-center justify-center text-gray-500">
+                        <div className="text-center">
+                          <MessageSquare className="h-12 w-12 mx-auto mb-2 text-gray-300" />
+                          <p>Pilih chat untuk melihat percakapan</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <MessageSquare className="h-16 w-16 mx-auto text-gray-300 mb-4" />
+                  <h3 className="text-lg font-medium text-gray-700 mb-2">Belum ada percakapan</h3>
+                  <p className="text-gray-500">Chat dengan penjual dari halaman produk</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         {/* Store Profile Tab - Only for Sellers */}
         {user?.role === 'SELLER' && (
           <TabsContent value="store">
@@ -7805,15 +8164,15 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
       <Dialog open={isReviewDialogOpen} onOpenChange={setIsReviewDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Beri Ulasan</DialogTitle>
+            <DialogTitle>{editingReview ? 'Edit Ulasan' : 'Beri Ulasan'}</DialogTitle>
             <DialogDescription>
-              Bagikan pengalaman Anda dengan produk ini
+              {editingReview ? 'Perbarui ulasan Anda' : 'Bagikan pengalaman Anda dengan produk ini'}
             </DialogDescription>
           </DialogHeader>
           
-          {selectedOrderForReview && (
-            <div className="space-y-4">
-              {/* Product Info */}
+          <div className="space-y-4">
+            {/* Product Info - for new review */}
+            {selectedOrderForReview && (
               <div className="flex gap-3 p-3 bg-gray-50 dark:bg-green-900/20 rounded-lg">
                 <div className="w-12 h-12 bg-green-100 dark:bg-green-800 rounded overflow-hidden flex-shrink-0">
                   {selectedOrderForReview.items[0]?.product?.thumbnail ? (
@@ -7833,85 +8192,8 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
                   <p className="text-sm text-gray-500">#{selectedOrderForReview.orderNumber}</p>
                 </div>
               </div>
+            )}
 
-              {/* Rating */}
-              <div>
-                <Label>Rating</Label>
-                <div className="flex gap-2 mt-2">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setReviewForm({ ...reviewForm, rating: star })}
-                      className="focus:outline-none"
-                    >
-                      <Star
-                        className={`h-8 w-8 transition-colors ${
-                          star <= reviewForm.rating
-                            ? 'fill-yellow-400 text-yellow-400'
-                            : 'text-gray-300 hover:text-yellow-200'
-                        }`}
-                      />
-                    </button>
-                  ))}
-                </div>
-                <p className="text-sm text-gray-500 mt-1">
-                  {reviewForm.rating === 5 ? 'Sangat Puas' :
-                   reviewForm.rating === 4 ? 'Puas' :
-                   reviewForm.rating === 3 ? 'Cukup' :
-                   reviewForm.rating === 2 ? 'Kurang' : 'Sangat Kurang'}
-                </p>
-              </div>
-
-              {/* Comment */}
-              <div>
-                <Label>Ulasan (opsional)</Label>
-                <Textarea
-                  placeholder="Bagikan pengalaman Anda..."
-                  value={reviewForm.comment}
-                  onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
-                  rows={4}
-                />
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsReviewDialogOpen(false)}>
-              Batal
-            </Button>
-            <Button 
-              className="bg-green-600 hover:bg-green-700"
-              onClick={handleSubmitReview}
-              disabled={isSubmittingReview}
-            >
-              {isSubmittingReview ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Mengirim...
-                </>
-              ) : (
-                <>
-                  <Star className="h-4 w-4 mr-2" />
-                  Kirim Ulasan
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Review Dialog */}
-      <Dialog open={isEditReviewDialogOpen} onOpenChange={setIsEditReviewDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Edit Ulasan</DialogTitle>
-            <DialogDescription>
-              Perbarui ulasan Anda untuk produk ini
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="space-y-4">
             {/* Rating */}
             <div>
               <Label>Rating</Label>
@@ -7954,205 +8236,23 @@ function BuyerDashboard({ data, orders, onRefresh, formatPrice, user }: BuyerDas
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditReviewDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setIsReviewDialogOpen(false)}>
               Batal
             </Button>
             <Button 
               className="bg-green-600 hover:bg-green-700"
-              onClick={handleUpdateReview}
-              disabled={isUpdatingReview}
+              onClick={handleSubmitReview}
+              disabled={isSubmittingReview}
             >
-              {isUpdatingReview ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Menyimpan...
-                </>
-              ) : (
-                <>
-                  <Check className="h-4 w-4 mr-2" />
-                  Simpan Perubahan
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Chat Dialog */}
-      <Dialog open={isChatDialogOpen} onOpenChange={setIsChatDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-green-100 dark:bg-green-800 rounded-full flex items-center justify-center overflow-hidden">
-                {selectedChat?.seller.storeLogo ? (
-                  <img src={selectedChat.seller.storeLogo} alt={selectedChat.seller.storeName} className="w-full h-full object-cover" />
-                ) : (
-                  <Store className="h-5 w-5 text-green-600" />
-                )}
-              </div>
-              <div>
-                <DialogTitle className="text-left">{selectedChat?.seller.storeName}</DialogTitle>
-                {selectedChat?.order && (
-                  <DialogDescription className="text-xs">
-                    Pesanan #{selectedChat.order.orderNumber}
-                  </DialogDescription>
-                )}
-              </div>
-            </div>
-          </DialogHeader>
-
-          {/* Messages */}
-          <div className="h-80 overflow-y-auto border rounded-lg p-4 bg-gray-50 dark:bg-green-900/20">
-            {selectedChat?.messages && selectedChat.messages.length > 0 ? (
-              <div className="space-y-3">
-                {selectedChat.messages.map((msg) => {
-                  const isMine = msg.senderId === user?.id;
-                  return (
-                    <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-[80%] p-3 rounded-lg ${
-                        isMine 
-                          ? 'bg-green-600 text-white rounded-br-none' 
-                          : 'bg-white dark:bg-green-800 border rounded-bl-none'
-                      }`}>
-                        <p className="text-sm">{msg.message}</p>
-                        <p className={`text-xs mt-1 ${isMine ? 'text-green-100' : 'text-gray-500'}`}>
-                          {new Date(msg.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center justify-center h-full text-gray-500">
-                <p>Belum ada pesan. Mulai percakapan!</p>
-              </div>
-            )}
-          </div>
-
-          {/* Input */}
-          <div className="flex gap-2">
-            <Input
-              placeholder="Ketik pesan..."
-              value={chatMessage}
-              onChange={(e) => setChatMessage(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSendMessage();
-                }
-              }}
-            />
-            <Button 
-              className="bg-green-600 hover:bg-green-700"
-              onClick={handleSendMessage}
-              disabled={isSendingMessage || !chatMessage.trim()}
-            >
-              {isSendingMessage ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4" />
-              )}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dispute/Komplain Dialog */}
-      <Dialog open={isDisputeDialogOpen} onOpenChange={setIsDisputeDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-600">
-              <AlertTriangle className="h-5 w-5" />
-              Ajukan Komplain
-            </DialogTitle>
-            <DialogDescription>
-              Pesanan: {selectedOrderForDispute?.orderNumber}
-            </DialogDescription>
-          </DialogHeader>
-
-          {selectedOrderForDispute && (
-            <div className="space-y-4">
-              {/* Product Info */}
-              <div className="flex gap-3 p-3 bg-gray-50 dark:bg-green-900/20 rounded-lg">
-                <div className="w-12 h-12 bg-green-100 dark:bg-green-800 rounded overflow-hidden flex-shrink-0">
-                  {selectedOrderForDispute.items[0]?.product?.thumbnail ? (
-                    <img 
-                      src={selectedOrderForDispute.items[0].product.thumbnail} 
-                      alt={selectedOrderForDispute.items[0].productName}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Leaf className="h-6 w-6 text-green-600" />
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <p className="font-medium">{selectedOrderForDispute.items[0]?.productName}</p>
-                  <p className="text-sm text-gray-500">{formatPrice(selectedOrderForDispute.total)}</p>
-                </div>
-              </div>
-
-              {/* Reason */}
-              <div>
-                <Label>Alasan Komplain *</Label>
-                <Select value={disputeForm.reason} onValueChange={(v) => setDisputeForm({ ...disputeForm, reason: v })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Pilih alasan" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="PRODUK_RUSAK">Produk Rusak</SelectItem>
-                    <SelectItem value="PRODUK_TIDAK_SESUAI">Produk Tidak Sesuai</SelectItem>
-                    <SelectItem value="KUANTITAS_KURANG">Kuantitas Kurang</SelectItem>
-                    <SelectItem value="PENGIRIMAN_LAMBAT">Pengiriman Terlalu Lama</SelectItem>
-                    <SelectItem value="LAINNYA">Lainnya</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Description */}
-              <div>
-                <Label>Deskripsi Masalah *</Label>
-                <Textarea
-                  placeholder="Jelaskan masalah yang Anda alami..."
-                  value={disputeForm.description}
-                  onChange={(e) => setDisputeForm({ ...disputeForm, description: e.target.value })}
-                  rows={4}
-                />
-              </div>
-
-              {/* Images */}
-              <div>
-                <Label>URL Bukti Foto (opsional)</Label>
-                <Input
-                  placeholder="Link foto bukti kerusakan..."
-                  value={disputeForm.images}
-                  onChange={(e) => setDisputeForm({ ...disputeForm, images: e.target.value })}
-                />
-                <p className="text-xs text-gray-500 mt-1">Upload foto ke layanan hosting dan paste linknya</p>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDisputeDialogOpen(false)}>
-              Batal
-            </Button>
-            <Button 
-              className="bg-red-600 hover:bg-red-700"
-              onClick={handleSubmitDispute}
-              disabled={isSubmittingDispute}
-            >
-              {isSubmittingDispute ? (
+              {isSubmittingReview ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
                   Mengirim...
                 </>
               ) : (
                 <>
-                  <AlertTriangle className="h-4 w-4 mr-2" />
-                  Kirim Komplain
+                  <Star className="h-4 w-4 mr-2" />
+                  Kirim Ulasan
                 </>
               )}
             </Button>
@@ -8227,7 +8327,7 @@ function StoreProfileForm({ user }: { user: User | null }) {
     setIsSaving(true);
     try {
       const res = await fetch('/api/sellers', {
-        method: 'PUT',
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userId: user.id,
@@ -8238,11 +8338,11 @@ function StoreProfileForm({ user }: { user: User | null }) {
       if (data.success) {
         toast({ title: 'Berhasil', description: 'Profil toko berhasil diperbarui' });
       } else {
-        throw new Error(data.error);
+        toast({ title: 'Error', description: data.error || 'Gagal menyimpan perubahan', variant: 'destructive' });
       }
     } catch (error) {
       console.error('Error saving store:', error);
-      toast({ title: 'Error', description: 'Gagal menyimpan perubahan', variant: 'destructive' });
+      toast({ title: 'Error', description: 'Gagal menyimpan perubahan. Periksa koneksi internet Anda.', variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }

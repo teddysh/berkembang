@@ -84,16 +84,11 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
   const { user, isAuthenticated, logout } = useAuthStore();
   const { totalItems } = useCartStore();
   const { isMobileMenuOpen, setMobileMenuOpen, setCartOpen } = useUIStore();
-  const [mounted, setMounted] = useState(false);
+  const [mounted, setMounted] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-
-  // Set mounted on client side
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Load notifications when user is authenticated
   useEffect(() => {
@@ -241,7 +236,7 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
       <div className="container mx-auto px-4">
         <div className="flex h-16 items-center justify-between">
           {/* Logo */}
-          <button onClick={() => handleNavigate('home')} className="flex items-center gap-2 group" suppressHydrationWarning>
+          <button onClick={() => handleNavigate('home')} className="flex items-center gap-2 group">
             <div className="relative w-10 h-10 overflow-hidden rounded-full bg-gradient-to-br from-green-400 to-green-600 p-0.5">
               <Image
                 src="/logo-berkembang.png"
@@ -264,7 +259,6 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
                 key={link.view}
                 onClick={() => handleNavigate(link.view)}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors text-gray-600 hover:bg-green-50 hover:text-green-700 dark:text-green-300 dark:hover:bg-green-800`}
-                suppressHydrationWarning
               >
                 {link.label}
               </button>
@@ -273,7 +267,7 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
             {/* Categories Dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-green-50 hover:text-green-700 dark:text-green-300 dark:hover:bg-green-800 transition-colors flex items-center gap-1" suppressHydrationWarning>
+                <button className="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-green-50 hover:text-green-700 dark:text-green-300 dark:hover:bg-green-800 transition-colors flex items-center gap-1">
                   <Grid3X3 className="h-4 w-4" />
                   Kategori
                   <ChevronDown className="h-4 w-4" />
@@ -291,7 +285,7 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
           </nav>
 
           {/* Search Bar - Desktop */}
-          <form onSubmit={handleSearch} className="hidden md:flex items-center flex-1 max-w-md mx-4" suppressHydrationWarning>
+          <form onSubmit={handleSearch} className="hidden md:flex items-center flex-1 max-w-md mx-4">
             <div className="relative w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
               <Input
@@ -300,13 +294,12 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10 pr-4 border-green-200 focus:border-green-500 focus:ring-green-500 dark:border-green-700 dark:bg-green-900"
-                suppressHydrationWarning
               />
             </div>
           </form>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-2" suppressHydrationWarning>
+          <div className="flex items-center gap-2">
             {/* Theme Toggle */}
             {mounted && (
               <Button
@@ -522,7 +515,7 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
         {/* Mobile Menu */}
         {isMobileMenuOpen && (
           <div className="lg:hidden py-4 border-t border-green-200 dark:border-green-800">
-            <form onSubmit={handleSearch} className="mb-4" suppressHydrationWarning>
+            <form onSubmit={handleSearch} className="mb-4">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                 <Input
@@ -531,7 +524,6 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-10 pr-4"
-                  suppressHydrationWarning
                 />
               </div>
             </form>
@@ -542,7 +534,6 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
                   key={link.view}
                   onClick={() => { handleNavigate(link.view); setMobileMenuOpen(false); }}
                   className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-green-50 w-full text-left"
-                  suppressHydrationWarning
                 >
                   <link.icon className="h-4 w-4" />
                   {link.label}
@@ -557,7 +548,6 @@ export default function Header({ onNavigate, onOpenAuth }: HeaderProps) {
                   key={cat.key}
                   onClick={() => { handleNavigate('kategori', { category: cat.key }); setMobileMenuOpen(false); }}
                   className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm text-gray-600 hover:bg-green-50 w-full text-left"
-                  suppressHydrationWarning
                 >
                   <Leaf className="h-4 w-4 text-green-600" />
                   {CATEGORY_INFO[cat.key].label}

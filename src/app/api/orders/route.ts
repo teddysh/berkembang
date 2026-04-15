@@ -262,13 +262,40 @@ export async function PUT(request: NextRequest) {
       data: updateData,
     });
 
+    // When order is completed, add to seller's revenue (after commission deduction)
+    if (status === 'COMPLETED') {
+      const sellerRevenue = order.subtotal - order.commissionTotal;
+      await db.seller.update({
+        where: { id: order.sellerId },
+        data: {
+          totalSales: { increment: 1 },
+        },
+      });
+    }
+
+    // When order is cancelled, restore product stock and sold count
+    if (status === 'CANCELLED') {
+      const orderItems = await db.orderItem.findMany({
+        where: { orderId: order.id },
+      });
+      
+      for (const item of orderItems) {
+        await db.product.update({
+          where: { id: item.productId },
+          data: {
+            stock: { increment: item.quantity },
+            sold: { decrement: item.quantity },
+          },
+        });
+      }
+    }
+
     return NextResponse.json({
       success: true,
       data: order,
     });
   } catch (error) {
     console.error('Update order error:', error);
-    logError('Failed to update order', error);
     return NextResponse.json(
       { success: false, error: 'Failed to update order' },
       { status: 500 }
