@@ -31,9 +31,10 @@ export async function GET(request: NextRequest) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const where: any = {};
 
-    // Only filter by isPublished if not including unpublished
+    // Only filter by isPublished and APPROVED if not including unpublished
     if (!includeUnpublished) {
       where.isPublished = true;
+      where.verificationStatus = 'APPROVED';
     }
 
     if (category) {
@@ -77,7 +78,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { title, category, content, thumbnail, authorId, author } = body;
+    const { title, category, content, thumbnail, authorId, author, isPublished } = body;
 
     if (!title || !content) {
       return NextResponse.json(
@@ -101,7 +102,7 @@ export async function POST(request: NextRequest) {
       content,
       thumbnail,
       author: author || 'Penjual BerKembang',
-      isPublished: false,
+      isPublished: isPublished === true,
       views: 0,
     };
 
@@ -110,9 +111,9 @@ export async function POST(request: NextRequest) {
       articleData.authorId = authorId;
     }
 
-    // Add verification status if the field exists in schema
+    // Set verification status: APPROVED if published (admin), PENDING if not (seller)
     try {
-      articleData.verificationStatus = 'PENDING';
+      articleData.verificationStatus = isPublished === true ? 'APPROVED' : 'PENDING';
     } catch {
       // Field doesn't exist, skip
     }

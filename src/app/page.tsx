@@ -197,6 +197,11 @@ export default function HomePage() {
   const navigateTo = (view: ViewType, params: Record<string, string> = {}) => {
     setCurrentView(view);
     setViewParams(params);
+    // Update URL hash for bookmarkable navigation
+    const hash = Object.keys(params).length > 0
+      ? `#${view}?${new URLSearchParams(params).toString()}`
+      : `#${view}`;
+    window.history.pushState(null, '', hash);
     window.scrollTo(0, 0);
   };
 
@@ -214,6 +219,17 @@ export default function HomePage() {
       console.error('Error fetching data:', error);
     } finally {
       setIsLoading(false);
+    }
+  }, []);
+
+  // Fetch articles for public views (home/edukasi)
+  const fetchPublicArticles = useCallback(async () => {
+    try {
+      const articlesRes = await fetch('/api/articles?limit=3');
+      const articlesData = await articlesRes.json();
+      if (articlesData.success) setArticles(articlesData.data);
+    } catch (error) {
+      console.error('Error fetching articles:', error);
     }
   }, []);
 
@@ -337,21 +353,47 @@ export default function HomePage() {
     fetchData();
   }, [fetchData]);
 
+  // Re-fetch articles when navigating to home or edukasi
+  useEffect(() => {
+    if (currentView === 'home' || currentView === 'edukasi') {
+      fetchPublicArticles();
+    }
+  }, [currentView, fetchPublicArticles]);
+
   // Handle URL hash for navigation
   useEffect(() => {
     const handleHash = () => {
-      const hash = window.location.hash.slice(1);
+      const fullHash = window.location.hash.slice(1);
+      const hashParts = fullHash.split('?');
+      const hash = hashParts[0];
+
+      // Parse query params from hash (e.g., #kategori?category=TANAMAN_DAUN)
+      const queryParams: Record<string, string> = {};
+      if (hashParts[1]) {
+        const searchParams = new URLSearchParams(hashParts[1]);
+        searchParams.forEach((value, key) => {
+          queryParams[key] = value;
+        });
+      }
+
       if (hash && ['home', 'kategori', 'edukasi', 'admin-dashboard', 'seller-dashboard', 'buyer-dashboard'].includes(hash)) {
         if (hash.includes('dashboard') && !isAuthenticated) {
           setIsAuthOpen(true);
           return;
         }
         setCurrentView(hash as ViewType);
+        if (Object.keys(queryParams).length > 0) {
+          setViewParams(queryParams);
+        }
       }
     };
     handleHash();
     window.addEventListener('hashchange', handleHash);
-    return () => window.removeEventListener('hashchange', handleHash);
+    window.addEventListener('popstate', handleHash);
+    return () => {
+      window.removeEventListener('hashchange', handleHash);
+      window.removeEventListener('popstate', handleHash);
+    };
   }, [isAuthenticated]);
 
   // Fetch products for category/search
@@ -602,6 +644,14 @@ interface HomeViewProps {
 function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductClick, onAddToCart, addingToCart, onNavigate, onOpenAuth, formatPrice, onArticleClick }: HomeViewProps) {
   const categories: ProductCategory[] = ['TANAMAN_DAUN', 'TANAMAN_BERBUNGA', 'SUKULEN_KAKTUS', 'STARTER_KIT'];
   const [heroSearchQuery, setHeroSearchQuery] = useState('');
+  const [banners, setBanners] = useState<{ id: string; title: string; image: string; link: string | null; isActive: boolean; order: number }[]>([]);
+
+  // Fetch active banners
+  useEffect(() => {
+    fetch('/api/banners?activeOnly=true').then(res => res.json()).then(data => {
+      if (data.success) setBanners(data.data);
+    }).catch(() => {});
+  }, []);
 
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -889,23 +939,57 @@ function HomeView({ products, articles, isLoading, isSeeding, onSeed, onProductC
       {/* Promo Banner */}
       <section className="py-8">
         <div className="container mx-auto px-4">
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-green-600 to-green-700 p-8 md:p-12">
-            <div className="absolute top-0 right-0 w-1/2 h-full opacity-10">
-              <Leaf className="w-full h-full text-white" />
+          {banners.length > 0 ? (
+            <div className="grid gap-4">
+              {banners.map((banner) => (
+                <div
+                  key={banner.id}
+                  className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-green-600 to-green-700 cursor-pointer"
+                  onClick={() => {
+                    if (banner.link) {
+                      window.open(banner.link, '_blank');
+                    }
+                  }}
+                >
+                  {banner.image && (
+                    <div className="absolute inset-0">
+                      <img src={banner.image} alt={banner.title} className="w-full h-full object-cover opacity-20" />
+                    </div>
+                  )}
+                  <div className="relative z-10 p-8 md:p-12">
+                    <div className="max-w-2xl">
+                      <Badge className="bg-white text-green-700 mb-4">Promo Spesial</Badge>
+                      <h2 className="text-2xl md:text-4xl font-bold text-white mb-3">{banner.title}</h2>
+                      {banner.link && (
+                        <Button size="lg" className="bg-white text-green-700 hover:bg-green-50 mt-2">
+                          Lihat Detail
+                          <ArrowRight className="ml-2 h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="relative z-10 max-w-2xl">
-              <Badge className="bg-white text-green-700 mb-4">Promo Spesial</Badge>
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
-                Diskon Hingga 30% untuk Starter Kit
-              </h2>
-              <p className="text-green-100 mb-6">
-                Mulai perjalanan berkebun Anda dengan paket lengkap untuk pemula. Berlaku hingga akhir bulan ini!
-              </p>
-              <Button size="lg" className="bg-white text-green-700 hover:bg-green-50" onClick={() => onNavigate('kategori', { category: 'STARTER_KIT' })}>
-                Beli Sekarang
-              </Button>
+          ) : (
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-green-600 to-green-700 p-8 md:p-12">
+              <div className="absolute top-0 right-0 w-1/2 h-full opacity-10">
+                <Leaf className="w-full h-full text-white" />
+              </div>
+              <div className="relative z-10 max-w-2xl">
+                <Badge className="bg-white text-green-700 mb-4">Promo Spesial</Badge>
+                <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
+                  Diskon Hingga 30% untuk Starter Kit
+                </h2>
+                <p className="text-green-100 mb-6">
+                  Mulai perjalanan berkebun Anda dengan paket lengkap untuk pemula. Berlaku hingga akhir bulan ini!
+                </p>
+                <Button size="lg" className="bg-white text-green-700 hover:bg-green-50" onClick={() => onNavigate('kategori', { category: 'STARTER_KIT' })}>
+                  Beli Sekarang
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -2863,7 +2947,7 @@ function AdminDashboard({ data, users, onRefresh, formatPrice }: AdminDashboardP
   const fetchArticles = async () => {
     setIsLoadingArticles(true);
     try {
-      const res = await fetch('/api/articles?limit=100');
+      const res = await fetch('/api/articles?limit=100&includeUnpublished=true');
       const data = await res.json();
       if (data.success) {
         setArticles(data.data);

@@ -16,10 +16,10 @@ import {
 
 const FOOTER_LINKS = {
   kategori: [
-    { label: 'Tanaman Daun', href: '/kategori/tanaman-daun' },
-    { label: 'Tanaman Berbunga', href: '/kategori/tanaman-berbunga' },
-    { label: 'Sukulen & Kaktus', href: '/kategori/sukulen-kaktus' },
-    { label: 'Starter Kit', href: '/kategori/starter-kit' },
+    { label: 'Tanaman Daun', href: '#kategori?category=TANAMAN_DAUN' },
+    { label: 'Tanaman Berbunga', href: '#kategori?category=TANAMAN_BERBUNGA' },
+    { label: 'Sukulen & Kaktus', href: '#kategori?category=SUKULEN_KAKTUS' },
+    { label: 'Starter Kit', href: '#kategori?category=STARTER_KIT' },
   ],
   layanan: [
     { label: 'Cara Pemesanan', href: '/bantuan/cara-pemesanan' },
@@ -111,12 +111,12 @@ export default function Footer() {
             <ul className="space-y-2">
               {FOOTER_LINKS.kategori.map((link) => (
                 <li key={link.href}>
-                  <Link
+                  <a
                     href={link.href}
                     className="text-green-200 hover:text-white text-sm transition-colors"
                   >
                     {link.label}
-                  </Link>
+                  </a>
                 </li>
               ))}
             </ul>

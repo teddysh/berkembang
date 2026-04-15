@@ -227,6 +227,7 @@ Monstera menyukai kelembaban tinggi. Semprot daun dengan air secara teratur atau
 Berikan pupuk cair setiap 2-4 minggu selama musim tanam (semi hingga musim gugur).`,
       author: 'Admin BerKembang',
       isPublished: true,
+      verificationStatus: 'APPROVED',
     },
     {
       title: 'Panduan Memilih Tanaman untuk Pemula',
@@ -254,6 +255,7 @@ Baru mulai memelihara tanaman? Berikut panduan lengkap untuk memilih tanaman yan
 - Pilih yang sesuai dengan jadwal Anda`,
       author: 'Admin BerKembang',
       isPublished: true,
+      verificationStatus: 'APPROVED',
     },
   ];
 
